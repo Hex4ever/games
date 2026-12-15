@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hex games</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@1,700&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0816;--ink:#f6f2ff;--hot:#ff3d7f;--cy:#33e1ff}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 120%,#3a1240,var(--bg) 65%);color:var(--ink);font:17px/1.5 Rajdhani,system-ui,sans-serif;padding:48px 18px}
+main{max-width:960px;margin:0 auto}
+h1{font:700 italic clamp(40px,9vw,64px)/1 'Chakra Petch',sans-serif;margin:0 0 6px}
+p.sub{opacity:.75;margin:0 0 32px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+a.card{display:block;text-decoration:none;color:inherit;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);transition:transform .15s,border-color .15s}
+a.card:hover,a.card:focus-visible{transform:translateY(-3px);border-color:var(--hot);outline:none}
+.art{height:150px;background:linear-gradient(160deg,#120a22 10%,#2a0f3a 55%,#ff3d7f 140%);position:relative}
+.art::before{content:"";position:absolute;inset:auto 0 0;height:55%;background:repeating-linear-gradient(90deg,transparent 0 46%,rgba(255,255,255,.7) 46% 54%,transparent 54% 100%) center bottom/40px 6px no-repeat,linear-gradient(transparent,#1b1b22 40%)}
+.art::after{content:"";position:absolute;left:0;right:0;top:46%;height:3px;background:linear-gradient(90deg,var(--cy),var(--hot));box-shadow:0 0 16px var(--hot)}
+.txt{padding:14px 16px 18px}
+.txt b{font:700 italic 24px 'Chakra Petch',sans-serif;display:block}
+.txt span{opacity:.75;font-size:15px}
+footer{margin-top:40px;font-size:13px;opacity:.55}
+</style>
+</head>
+<body>
+<main>
+  <h1>Hex games</h1>
+  <p class="sub">Browser games, no install. Pick one and play.</p>
+  <div class="grid">
+    <a class="card" href="./neon-apex/">
+      <div class="art"></div>
+      <div class="txt"><b>Neon Apex</b><span>3D street racer with three tracks, nitro, drifting and AI rivals. Keyboard or touch.</span></div>
+    </a>
+  </div>
+  <footer>Asset credits are listed in each game's lobby and in the repository README.</footer>
+</main>
+</body>
+</html>
