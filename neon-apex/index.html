@@ -48,6 +48,13 @@ input[type=text]:focus,button:focus-visible,select:focus-visible{outline:2px sol
 .opts select{height:40px;border-radius:8px;background:#1d1532;border:1px solid rgba(255,255,255,.2);padding:0 8px}
 .opts input{width:20px;height:20px;accent-color:var(--hot)}
 .help{font-size:14px;opacity:.65;margin:14px 0 0}
+.ctl{margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.12)}
+.ctl h3{font:700 italic 20px 'Chakra Petch',sans-serif;margin:0 0 10px}
+#keys{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:center}
+#keys .k{display:flex;gap:5px;flex-wrap:wrap}
+kbd{display:inline-grid;place-items:center;min-width:34px;height:32px;padding:0 9px;border-radius:8px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);border-bottom-width:3px;font:700 14px Rajdhani,sans-serif;color:#fff}
+kbd.n{background:rgba(42,184,255,.25);border-color:#33e1ff}
+#keys .a{font-size:15px;opacity:.85;line-height:1.25}
 .tk{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);cursor:pointer;min-height:44px}
 .tk b{font:700 italic 17px 'Chakra Petch',sans-serif}.tk span{font-size:13px;opacity:.7;line-height:1.2}
 .tk[aria-pressed=true]{border-color:var(--hot);background:rgba(255,61,127,.16);box-shadow:0 0 0 1px var(--hot) inset}
@@ -73,7 +80,7 @@ input[type=text]:focus,button:focus-visible,select:focus-visible{outline:2px sol
       <span class="row"><input type="checkbox" id="ai" checked><label for="ai" style="margin:0;opacity:1">AI rivals</label></span>
     </div>
     <button class="go" id="startBtn">START RACE</button>
-    <p class="help" id="help"></p>
+    <div class="ctl"><h3>Controls</h3><div id="keys"></div></div>
     <p class="help" style="font-size:12px">Skies: <a href="https://polyhaven.com" style="color:inherit">Poly Haven</a> HDRIs (CC0), via the three.js examples. Car model: <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept" style="color:inherit">Car Concept</a> by Eric Chadwick, © 2024 Darmstadt Graphics Group, <a href="https://creativecommons.org/licenses/by/4.0/" style="color:inherit">CC BY 4.0</a>. Simplified and recoloured for this game.</p>
   </div>
 </div>
@@ -557,7 +564,10 @@ const swWrap=$('#swatches');
 COLORS.forEach(c=>{const b=document.createElement('button');b.className='sw';b.style.background=c;b.style.color=c;b.setAttribute('aria-label','Paint '+c);b.setAttribute('aria-pressed',c===myColor);
   b.onclick=()=>{myColor=c;store.set('na-color',c);me.car.setColor(c);swWrap.querySelectorAll('.sw').forEach(x=>x.setAttribute('aria-pressed',x===b));pushPresence(true)};swWrap.appendChild(b)});
 nameIn.addEventListener('input',()=>{store.set('na-name',nameIn.value);pushPresence(true)});
-$('#help').textContent=mobile?'Touch: the car accelerates on its own. Steer with the arrows, hold DRIFT through corners to charge nitro, hold NITRO to boost.':'Keys: W/↑ gas, S/↓ brake, A D/← → steer, Space drift (charges nitro), Shift boost.';
+{const rows=mobile?[[['Auto'],'The car accelerates on its own'],[['◀','▶'],'Steer left and right'],[['DRIFT'],'Hold while steering to drift and charge nitro. Hold going straight to brake'],[['NITRO'],'Hold to boost when the blue bar has charge']]
+  :[[['W','↑'],'Accelerate'],[['S','↓'],'Brake and reverse'],[['A','←'],'Steer left'],[['D','→'],'Steer right'],[['Space'],'Drift through corners to charge nitro'],[['Shift'],'Nitro boost when the blue bar has charge']];
+  const w=$('#keys');for(const [ks,txt] of rows){const k=document.createElement('div');k.className='k';for(const x of ks){const e=document.createElement('kbd');e.textContent=x;if(x==='NITRO'||x==='Shift')e.className='n';k.appendChild(e)}
+    const a=document.createElement('div');a.className='a';a.textContent=txt;w.append(k,a)}}
 
 /* ---------- multiplayer (room presence) ---------- */
 let lobbyRoom=null,R0=null,roomLabel='',peers=[],unsubs=[],lastPush=0;
