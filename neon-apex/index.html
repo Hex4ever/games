@@ -413,8 +413,9 @@ function loadSky(url){if(SKYTEX[url])return SKYTEX[url];
     t.colorSpace=THREE.LinearSRGBColorSpace;t.minFilter=t.magFilter=THREE.LinearFilter;t.generateMipmaps=false;t.flipY=true;t.needsUpdate=true;return done(t)}).catch(()=>null);
   else SKYTEX[url]=new UltraHDRLoader().setDataType(THREE.HalfFloatType).loadAsync(url).then(done).catch(()=>null);
   return SKYTEX[url]}
+let envPending=false;
 function refreshEnv(){const th=TRACKS[curTrack],id=curTrack;
-  const cap=()=>{const hidden=[];for(const c of allCars){if(c.g.visible){c.g.visible=false;hidden.push(c)}}
+  const cap=()=>{if(race.on&&race.go&&!race.done){envPending=true;return}envPending=false;const hidden=[];for(const c of allCars){if(c.g.visible){c.g.visible=false;hidden.push(c)}}
     try{const old=scene.environment;scene.environment=pmrem.fromScene(scene,0.02,1,15000).texture;if(old&&old!==scene.environment)old.dispose()}catch(e){}hidden.forEach(c=>c.g.visible=true)};
   sky.visible=true;scene.background=null;scene.environmentIntensity=1;cap();
   loadSky(th.sky2).then(t=>{if(!t||id!==curTrack)return;sky.visible=false;scene.background=t;scene.backgroundIntensity=th.bgInt;scene.backgroundRotation.set(0,0,0);
@@ -601,10 +602,11 @@ function renderPlayers(){const ul=$('#players');ul.textContent='';const h=hostPe
       :`${roomLabel}: just you so far. Share the link and a room code with friends, or race the AI now.`)}
   updateStartBtn()}
 function onPeers(ch){peers=ch.peers;
-  for(const p of ch.left){const r=remotes.get(p.peer);if(r){disposeCar(r.car);remotes.delete(p.peer)}}
+  for(const p of ch.left){const r=remotes.get(p.peer);if(r){if(race.on){r.gone=Date.now()}else{disposeCar(r.car);remotes.delete(p.peer)}}}
+  for(const p of ch.joined){const r=remotes.get(p.peer);if(r)r.gone=0}
   const now=Date.now(),h=hostPeer();
   if(h&&!h.sameTab){const st=h.presence.st;if(typeof st==='number'&&st>race.lastSt+1500&&st>now-2500&&st<now+20000){const lp=[1,3,5].includes(h.presence.lp)?h.presence.lp:3;startRace(st,lp,TRACKS[h.presence.tk]?h.presence.tk:curTrack)}}
-  renderPlayers()}
+  if(!race.on||lobbyEl&&!lobbyEl.classList.contains('hide'))renderPlayers()}
 function bindRoom(r,label){unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];R0=r;roomLabel=label;peers=[];myReady=false;
   for(const [,v] of remotes)disposeCar(v.car);remotes.clear();
   unsubs.push(r.onPeers(onPeers,e=>{setNet('Multiplayer stopped ('+(e&&e.code||'error')+'). Solo races still work.');R0=null;updateStartBtn()}));
@@ -682,7 +684,8 @@ function startRace(st,laps,tk){myReady=false;if(tk&&tk!==curTrack)switchTrack(tk
 function switchTrack(id){if(!TRACKS[id])return;buildWorld(id);store.set('na-track',id);placeOnGrid(me,0);syncCar(me);rebuildMap();refreshEnv();renderTrackPicker();camSnap=true}
 function renderTrackPicker(){const w=$('#tracks');if(!w)return;w.textContent='';for(const [id,t] of Object.entries(TRACKS)){const b=document.createElement('button');b.className='tk';b.setAttribute('aria-pressed',id===curTrack);
   const n=document.createElement('b');n.textContent=t.name;const d=document.createElement('span');d.textContent=t.desc;b.append(n,d);b.onclick=()=>{if(id!==curTrack){$('#tkload').textContent='Building track…';setTimeout(()=>{switchTrack(id);$('#tkload').textContent='';pushPresence(true)},30)}};w.appendChild(b)}}
-function leaveRace(){race.on=false;race.st=0;hud.classList.add('hide');pad.classList.add('hide');resEl.classList.add('hide');lobbyEl.classList.remove('hide');
+function flushEnv(){if(envPending){envPending=false;const hidden=[];for(const c of allCars){if(c.g.visible){c.g.visible=false;hidden.push(c)}}try{const old=scene.environment;scene.environment=pmrem.fromScene(scene,0.02,1,15000).texture;if(old&&old!==scene.environment)old.dispose()}catch(e){}hidden.forEach(c=>c.g.visible=true)}}
+function leaveRace(){setTimeout(flushEnv,50);race.on=false;race.st=0;hud.classList.add('hide');pad.classList.add('hide');resEl.classList.add('hide');lobbyEl.classList.remove('hide');
   bots.forEach(b=>disposeCar(b.car));bots=[];placeOnGrid(me,0);syncCar(me);me.boost=false;pushPresence(true);renderPlayers()}
 $('#exit').onclick=leaveRace;$('#toLobby').onclick=leaveRace;
 $('#again').onclick=()=>{audioInit();const others=humans().filter(p=>!p.sameTab);
@@ -772,16 +775,17 @@ function collide(o){const dx=me.x-o.x,dz=me.z-o.z,d2=dx*dx+dz*dz;if(d2<5.6&&d2>1
   me.vx*=.985;me.vz*=.985;me.shake=Math.max(me.shake,.25)}}
 
 /* ---------- remotes ---------- */
-function updateRemotes(dt){
+function updateRemotes(dt){for(const [id,r] of remotes){if(r.gone&&Date.now()-r.gone>3000){disposeCar(r.car);remotes.delete(id)}}
   for(const p of peers){if(p.sameTab||p.kind!=='viewer')continue;const s=p.presence||{};
     const inRace=race.on&&s.m==='race'&&typeof s.st==='number'&&Math.abs(s.st-race.st)<1500&&typeof s.x==='number';
     let r=remotes.get(p.peer);
-    if(!inRace){if(r){disposeCar(r.car);remotes.delete(p.peer)}continue}
+    if(!inRace||!Number.isFinite(s.x)||!Number.isFinite(s.z)){if(r){if(!race.on||(r.miss=(r.miss||0)+dt)>3){disposeCar(r.car);remotes.delete(p.peer)}}continue}
+    if(r)r.miss=0;
     const col=validColor(s.c),nm=String(s.n||'Driver').slice(0,14);
     if(!r){r={car:makeCar(col),x:s.x,z:s.z,y:0,h:s.h||0,col,nm,idx:0};r.label=makeLabel(nm,col);r.car.g.add(r.label);r.idx=0;let bd=1e9;for(let i=0;i<N;i+=4){const d=(P[i].x-s.x)**2+(P[i].z-s.z)**2;if(d<bd){bd=d;r.idx=i}}remotes.set(p.peer,r)}
     if(r.col!==col){r.col=col;r.car.setColor(col)}
     if(r.nm!==nm){r.nm=nm;r.car.g.remove(r.label);r.label=makeLabel(nm,col);r.car.g.add(r.label)}
-    const h=+s.h||0,sp=+s.s||0,lead=.1;
+    const h=Number.isFinite(+s.h)?+s.h:r.h,sp=Number.isFinite(+s.s)?+s.s:0,lead=.1;
     const tx=s.x+(-Math.sin(h))*sp*lead,tz=s.z+(-Math.cos(h))*sp*lead;
     const k=Math.min(1,dt*9);r.x+=(tx-r.x)*k;r.z+=(tz-r.z)*k;let dh=h-r.h;dh=Math.atan2(Math.sin(dh),Math.cos(dh));r.h+=dh*k;
     r.idx=nearestIdx(r);r.y=P[r.idx].y;r.prog=+s.p||0;r.sp=sp;r.f=+s.f||0;r.name=nm;r.color=col;
@@ -814,7 +818,7 @@ function hudTick(){const list=racers(),pos=list.findIndex(x=>x.me)+1;
   if(race.done&&race.shownRes)renderResults()}
 function renderResults(){const tb=$('#resB');tb.textContent='';racers().forEach((r,i)=>{const tr=document.createElement('tr');const a=document.createElement('td'),b=document.createElement('td'),c=document.createElement('td');
   a.textContent=i+1;b.textContent=r.name;b.style.color=r.color;c.textContent=r.f?fmt(r.f):'racing…';tr.append(a,b,c);tb.appendChild(tr)})}
-function showResults(){race.shownRes=true;const list=racers(),pos=list.findIndex(x=>x.me)+1;$('#resT').textContent=pos===1?'You win!':'P'+pos+' · '+fmt(race.ft);renderResults();resEl.classList.remove('hide');pad.classList.add('hide')}
+function showResults(){setTimeout(flushEnv,50);race.shownRes=true;const list=racers(),pos=list.findIndex(x=>x.me)+1;$('#resT').textContent=pos===1?'You win!':'P'+pos+' · '+fmt(race.ft);renderResults();resEl.classList.remove('hide');pad.classList.add('hide')}
 
 /* ---------- camera / loop ---------- */
 let camSnap=true;const camPos=new THREE.Vector3(),look=new THREE.Vector3();
@@ -840,10 +844,14 @@ function loop(now){requestAnimationFrame(loop);let dt=Math.min(.05,(now-last)/10
   sun.position.set(me.x+sunDir.x*150,me.y+sunDir.y*150+40,me.z+sunDir.z*150);sun.target.position.set(me.x,me.y,me.z);
   if(useBloom)composer.render();else renderer.render(scene,camera);
   // adaptive quality
-  acc+=dt;frames++;if(acc>2){const fps=frames/acc;acc=0;frames=0;if(fps<38){slow++;if(slow===1&&PR>1){PR=1;renderer.setPixelRatio(1);composer.setPixelRatio(1);resize()}else if(slow>=2&&useBloom){useBloom=false}}}
+  acc+=dt;frames++;if(acc>2){const fps=frames/acc;acc=0;frames=0;if(fps<38){slow++;if(slow===1&&PR>1){PR=1;renderer.setPixelRatio(1);composer.setPixelRatio(1);resize(true)}else if(slow>=2&&useBloom){useBloom=false}}}
 }
-function resize(){renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight);setFx();bloom.resolution.set(innerWidth/2,innerHeight/2);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
-addEventListener('resize',resize);
+let lastW=0,lastH=0,lastPR=0,rzT=0;
+function drawNow(){try{if(useBloom)composer.render();else renderer.render(scene,camera)}catch(e){}}
+function resize(force){const w=innerWidth,h=innerHeight,pr=renderer.getPixelRatio();if(!force&&w===lastW&&h===lastH&&pr===lastPR)return;lastW=w;lastH=h;lastPR=pr;
+  renderer.setSize(w,h);composer.setSize(w,h);setFx();bloom.resolution.set(w/2,h/2);camera.aspect=w/h;camera.updateProjectionMatrix();drawNow()}
+addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(resize,120)});
+lastW=innerWidth;lastH=innerHeight;lastPR=renderer.getPixelRatio();
 document.fonts&&document.fonts.load('italic 700 44px "Chakra Petch"').then(()=>{if(bannerInfo)drawBannerTex(bannerInfo.t,bannerInfo.text)}).catch(()=>{});
 refreshEnv();renderTrackPicker();
 $('#load').classList.add('hide');lobbyEl.classList.remove('hide');
