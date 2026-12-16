@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@1,700&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--ink:#f6f2ff;--hot:#ff3d7f;--cy:#33e1ff;--bg:#0b0816;--card:rgba(16,11,30,.82)}
+:root{color-scheme:dark;--ink:#f6f2ff;--hot:#ff3d7f;--cy:#33e1ff;--bg:#0b0816;--card:rgba(16,11,30,.9)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.4 Rajdhani,system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
@@ -28,7 +28,7 @@ button,input,select{font:inherit;color:inherit}
 
 <style>
 #lobby{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;padding:16px;background:linear-gradient(to top,rgba(11,8,22,.94) 0,rgba(11,8,22,.55) 45%,rgba(11,8,22,0) 75%);overflow:auto}
-.panel{width:min(460px,100%);margin-top:auto;flex:none;background:var(--card);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:20px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.panel{width:min(460px,100%);margin-top:auto;flex:none;background:var(--card);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:20px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
 h1{font:700 italic clamp(40px,11vw,56px)/1 'Chakra Petch',sans-serif;margin:0 0 4px;background:linear-gradient(90deg,var(--cy),#fff 45%,var(--hot));-webkit-background-clip:text;background-clip:text;color:transparent}
 .sub{opacity:.75;margin:0 0 16px}
 label{display:block;font-weight:700;font-size:14px;opacity:.8;margin:12px 0 6px}
@@ -131,7 +131,7 @@ kbd.n{background:rgba(42,184,255,.25);border-color:#33e1ff}
 <style>
 #pad{position:fixed;inset:auto 0 0 0;z-index:6;display:flex;justify-content:space-between;align-items:flex-end;padding:0 max(12px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-bottom));pointer-events:none}
 #pad .g{display:flex;gap:10px;pointer-events:auto}
-#pad button{width:78px;height:78px;border-radius:20px;border:1px solid rgba(255,255,255,.25);background:rgba(15,10,30,.45);font:700 italic 15px 'Chakra Petch',sans-serif;touch-action:none;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+#pad button{width:78px;height:78px;border-radius:20px;border:1px solid rgba(255,255,255,.25);background:rgba(15,10,30,.62);font:700 italic 15px 'Chakra Petch',sans-serif;touch-action:none}
 #pad button.on{background:rgba(255,255,255,.28)}
 #pad svg{width:34px;height:34px;fill:#fff}
 #bn{background:rgba(42,184,255,.35)!important;border-color:#33e1ff!important}
