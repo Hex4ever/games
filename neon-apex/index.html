@@ -66,6 +66,12 @@ kbd.n{background:rgba(42,184,255,.25);border-color:#33e1ff}
 .cp .st{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;width:100%;font-size:12px;opacity:.85;align-items:center}
 .cp .bar5{display:flex;gap:2px}.cp .bar5 i{flex:1;height:5px;border-radius:2px;background:rgba(255,255,255,.18)}.cp .bar5 i.on{background:var(--cy)}
 #carpick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#carshow{position:relative;margin-bottom:8px;border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,.14);background:radial-gradient(ellipse at 50% 70%,#2a1c4a 0,#120c22 60%,#0a0716 100%)}
+#carcv{display:block;width:100%;aspect-ratio:2.1/1;touch-action:pan-y;cursor:grab}#carcv:active{cursor:grabbing}
+#carshow .meta{position:absolute;left:12px;bottom:8px;pointer-events:none;text-shadow:0 2px 8px rgba(0,0,0,.7)}
+#carshow .meta b{display:block;font:700 italic 22px 'Chakra Petch',sans-serif}#carshow .meta span{font-size:13px;opacity:.8}
+#carshow .hint{position:absolute;right:12px;bottom:10px;font-size:12px;opacity:.6;pointer-events:none}
+.cp img{display:block;width:100%;aspect-ratio:2/1;object-fit:cover;border-radius:8px;background:rgba(0,0,0,.25);margin-bottom:2px}
 .shr{display:flex;gap:8px;justify-content:flex-end;margin-bottom:6px;min-height:0}
 </style>
 <div id="lobby" class="hide">
@@ -75,6 +81,7 @@ kbd.n{background:rgba(42,184,255,.25);border-color:#33e1ff}
     <label for="name">Driver name</label>
     <input id="name" type="text" maxlength="14" autocomplete="off" placeholder="Your name">
     <label>Car</label>
+    <div id="carshow"><canvas id="carcv" aria-label="3D preview of the selected car. Drag to turn it."></canvas><div class="meta"><b id="cshName"></b><span id="cshType"></span></div><div class="hint">Drag to turn</div></div>
     <div id="carpick"></div>
     <label>Paint</label>
     <div class="row" id="swatches"></div>
@@ -165,6 +172,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {UltraHDRLoader} from 'three/addons/loaders/UltraHDRLoader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 
 const $=s=>document.querySelector(s);
 const mobile=matchMedia('(pointer:coarse)').matches;
@@ -622,14 +630,48 @@ function fxTick(dt){for(const sp of smoke){if(!sp.visible)continue;sp.life-=dt/1
 
 
 /* ---------- swatches / lobby ---------- */
+/* ---------- showroom: live 3D preview of the selected car + card thumbnails ---------- */
+const show=(()=>{const cv=$('#carcv');let r;
+  try{r=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true,preserveDrawingBuffer:true})}catch(e){$('#carshow').style.display='none';return null}
+  r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.1;r.outputColorSpace=THREE.SRGBColorSpace;r.setPixelRatio(Math.min(devicePixelRatio||1,2));
+  const s=new THREE.Scene(),pm=new THREE.PMREMGenerator(r);s.environment=pm.fromScene(new RoomEnvironment(),.04).texture;
+  s.add(new THREE.HemisphereLight(0xbfd8ff,0x241638,.9));const key=new THREE.DirectionalLight(0xffffff,2.4);key.position.set(4,7,5);s.add(key);
+  const rimA=new THREE.DirectionalLight(0xff3d7f,1.8);rimA.position.set(-6,2.5,-4);s.add(rimA);const rimB=new THREE.DirectionalLight(0x33e1ff,1.4);rimB.position.set(6,2,-5);s.add(rimB);
+  const floor=new THREE.Mesh(new THREE.CircleGeometry(4.4,72).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:0x140e26,roughness:.32,metalness:.65}));s.add(floor);
+  const ring=new THREE.Mesh(new THREE.RingGeometry(3.25,3.34,120).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:new THREE.Color(.2,.9,1.2)}));ring.position.y=.006;s.add(ring);
+  const shadow=new THREE.Mesh(new THREE.PlaneGeometry(2.6,5.4).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false,opacity:.5}));shadow.position.y=.01;
+  const cam=new THREE.PerspectiveCamera(26,2.1,.1,80);
+  const paint=new THREE.MeshPhysicalMaterial({color:myColor,metalness:.6,roughness:.22,clearcoat:1,clearcoatRoughness:.03,envMapIntensity:1.3});
+  const pivot=new THREE.Group();s.add(pivot);let car=null,curId=null,ang=.75,spin=.35,drag=null,w=0,h=0;const thumbs={};
+  function dress(id){const m=CAR_TPL[id].clone(true);m.traverse(o=>{if(!o.isMesh)return;const n=o.material.name||'';
+    if(/^Paint 1/.test(n))o.material=paint;else if(/^Paint 2/.test(n))o.material=trimMat;else if(n==='Glass')o.material=glassMat;
+    else if(n==='Brakelight')o.material=tailMat;else if(n==='Headlight')o.material=headMat;else if(n==='Signallight')o.material=sigMat});return m}
+  function fit(){const cw=cv.clientWidth|0,ch=cv.clientHeight|0;if(cw<2||ch<2)return false;if(cw!==w||ch!==h){w=cw;h=ch;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}return true}
+  function aim(len,k){const d=Math.max(6.8,len*(k||1.78));cam.position.set(0,d*.3,d);cam.lookAt(0,.42,0)}
+  function draw(){if(!fit())return;pivot.rotation.y=ang;r.render(s,cam)}
+  function set(id){curId=id;$('#cshName').textContent=CARS[id].name;$('#cshType').textContent=CARS[id].type;
+    if(!CAR_TPL[id]){loadCarModel(id).then(()=>{if(curId===id)set(id)});return}
+    if(car)pivot.remove(car);car=dress(id);pivot.add(car);aim(CARS[id].len);draw()}
+  function thumb(id){if(!CAR_TPL[id]||!fit())return null;const keep=car,ka=ang;if(keep)pivot.remove(keep);const m=dress(id);pivot.add(m);
+    const ow=w,oh=h;r.setSize(320,152,false);cam.aspect=320/152;cam.updateProjectionMatrix();aim(CARS[id].len,1.42);ang=.75;pivot.rotation.y=ang;r.render(s,cam);
+    const url=r.domElement.toDataURL('image/webp',.85);pivot.remove(m);if(keep)pivot.add(keep);ang=ka;w=0;h=0;fit();if(curId)aim(CARS[curId].len);draw();
+    thumbs[id]=url;const img=document.querySelector('.cp img[data-id="'+id+'"]');if(img)img.src=url;return url}
+  function setPaint(c){paint.color.set(c);for(const id in thumbs)thumb(id);draw()}
+  cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,a:ang};cv.setPointerCapture(e.pointerId)});
+  cv.addEventListener('pointermove',e=>{if(drag){ang=drag.a+(e.clientX-drag.x)*.012;draw()}});
+  const end=()=>{drag=null};cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+  function tick(dt){if(!car)return;if(!drag)ang+=dt*spin;draw()}
+  return {set,thumb,thumbs,tick,setPaint}})();
 function renderCarPicker(){const w=$('#carpick');w.textContent='';for(const id of CAR_IDS){const d=CARS[id],b=document.createElement('button');b.className='cp';b.setAttribute('aria-pressed',id===myCar);
+  const im=document.createElement('img');im.dataset.id=id;im.alt='';if(show&&show.thumbs[id])im.src=show.thumbs[id];
   const n=document.createElement('b');n.textContent=d.name;const t=document.createElement('small');t.textContent=d.type;const st=document.createElement('div');st.className='st';
   carBars(id).forEach((v,k)=>{const l=document.createElement('span');l.textContent=['Speed','Accel','Handling'][k];const bar=document.createElement('div');bar.className='bar5';for(let q=0;q<5;q++){const i=document.createElement('i');if(q<v)i.className='on';bar.appendChild(i)}st.append(l,bar)});
-  b.append(n,t,st);b.onclick=()=>{myCar=id;store.set('na-car',id);me.car.setModel(id);renderCarPicker();pushPresence(true)};w.appendChild(b)}}
-renderCarPicker();for(const id of CAR_IDS)if(id!==myCar)setTimeout(()=>loadCarModel(id),1500);
+  b.append(im,n,t,st);b.onclick=()=>{myCar=id;store.set('na-car',id);me.car.setModel(id);renderCarPicker();if(show)show.set(id);pushPresence(true)};w.appendChild(b)}}
+renderCarPicker();if(show)show.set(myCar);
+CAR_IDS.forEach((id,k)=>setTimeout(()=>{const p=loadCarModel(id);if(p&&p.then)p.then(()=>{if(show)show.thumb(id)})},id===myCar?0:600+k*250));
 const swWrap=$('#swatches');
 COLORS.forEach(c=>{const b=document.createElement('button');b.className='sw';b.style.background=c;b.style.color=c;b.setAttribute('aria-label','Paint '+c);b.setAttribute('aria-pressed',c===myColor);
-  b.onclick=()=>{myColor=c;store.set('na-color',c);me.car.setColor(c);swWrap.querySelectorAll('.sw').forEach(x=>x.setAttribute('aria-pressed',x===b));pushPresence(true)};swWrap.appendChild(b)});
+  b.onclick=()=>{myColor=c;store.set('na-color',c);me.car.setColor(c);if(show)show.setPaint(c);swWrap.querySelectorAll('.sw').forEach(x=>x.setAttribute('aria-pressed',x===b));pushPresence(true)};swWrap.appendChild(b)});
 nameIn.addEventListener('input',()=>{store.set('na-name',nameIn.value);pushPresence(true)});
 {const rows=mobile?[[['Auto'],'The car accelerates on its own'],[['◀','▶'],'Steer left and right'],[['DRIFT'],'Hold while steering to drift and charge nitro. Hold going straight to brake'],[['NITRO'],'Hold to boost when the blue bar has charge']]
   :[[['W','↑'],'Accelerate'],[['S','↓'],'Brake and reverse'],[['A','←'],'Steer left'],[['D','→'],'Steer right'],[['Space'],'Drift through corners to charge nitro'],[['Shift'],'Nitro boost when the blue bar has charge']];
@@ -910,6 +952,7 @@ function loop(now){requestAnimationFrame(loop);let dt=Math.min(.05,(now-last)/10
   if(world&&world.userData.water){const nm=world.userData.water.normalMap;nm.offset.x+=dt*.004;nm.offset.y+=dt*.0025}cameraTick(dt,t);audioTick();fxTick(dt);cine.uniforms.uTime.value=t;cine.uniforms.uBlur.value+=(((race.on?Math.max(0,(Math.abs(me.vf)-55)/45)*.5:0)+(me.boost?.55:0))-cine.uniforms.uBlur.value)*Math.min(1,dt*4);
   sun.position.set(me.x+sunDir.x*150,me.y+sunDir.y*150+40,me.z+sunDir.z*150);sun.target.position.set(me.x,me.y,me.z);
   if(useBloom)composer.render();else renderer.render(scene,camera);
+  if(show&&!lobbyEl.classList.contains('hide'))show.tick(dt);
   // adaptive quality
   acc+=dt;frames++;if(acc>2){const fps=frames/acc;acc=0;frames=0;if(fps<38){slow++;if(slow===1&&PR>1){PR=1;renderer.setPixelRatio(1);composer.setPixelRatio(1);resize(true)}else if(slow>=2&&useBloom){useBloom=false}}}
 }
