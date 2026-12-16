@@ -90,7 +90,7 @@ kbd.n{background:rgba(42,184,255,.25);border-color:#33e1ff}
     </div>
     <button class="go" id="startBtn">START RACE</button>
     <div class="ctl"><h3>Controls</h3><div id="keys"></div></div>
-    <p class="help" style="font-size:12px">Skies, road and ground textures, barriers, lamps, tyres and rocks: <a href="https://polyhaven.com" style="color:inherit">Poly Haven</a> (CC0), prepared in Blender. Ryder RS, Sovereign GT and Kaida X are original designs made for this game in Blender. Vertex car model: <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept" style="color:inherit">Car Concept</a> by Eric Chadwick, © 2024 Darmstadt Graphics Group, <a href="https://creativecommons.org/licenses/by/4.0/" style="color:inherit">CC BY 4.0</a>. Simplified and recoloured for this game.</p>
+    <p class="help" style="font-size:12px">Skies, road and ground textures, barriers, lamps, tyres and rocks: <a href="https://polyhaven.com" style="color:inherit">Poly Haven</a> (CC0), prepared in Blender. Zenith GT, Vortex R and Raven Spyder are built in Blender from a generic sport coupe model found on <a href="https://www.fab.com" style="color:inherit">Fab</a>, with a new wing, open-top conversion and trims made for this game. Vertex car model: <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept" style="color:inherit">Car Concept</a> by Eric Chadwick, © 2024 Darmstadt Graphics Group, <a href="https://creativecommons.org/licenses/by/4.0/" style="color:inherit">CC BY 4.0</a>. Simplified and recoloured for this game.</p>
   </div>
 </div>
 
@@ -276,7 +276,7 @@ function scatter(add,geo,mat,count,area,minD,fn){const im=new THREE.InstancedMes
   im.count=n;add(im);return im}
 
 /* ---------- real-world assets: Poly Haven (CC0), prepared in Blender ---------- */
-const ASSETS={ryder:'assets/ryder_rs.glb',sovereign:'assets/sovereign_gt.glb',kaida:'assets/kaida_x.glb',car:'car.glb',barrier:'assets/barrier.glb',lamp:'assets/lamp.glb',tyre:'assets/tyre.glb',rocks:'assets/rocks.glb'};
+const ASSETS={zenith:'assets/zenith_gt.glb',vortex:'assets/vortex_r.glb',raven:'assets/raven_spyder.glb',car:'car.glb',barrier:'assets/barrier.glb',lamp:'assets/lamp.glb',tyre:'assets/tyre.glb',rocks:'assets/rocks.glb'};
 const texL=new THREE.TextureLoader(),MAXA=renderer.capabilities.getMaxAnisotropy(),TEXC={};
 function rtex(url,srgb){if(!TEXC[url])TEXC[url]=texL.loadAsync(url).then(t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=MAXA;t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;return t}).catch(()=>null);return TEXC[url]}
 function withRep(t,x,y){if(!t)return null;const c=t.clone();c.repeat.set(x,y);c.needsUpdate=true;c.userData.disposable=true;return c}
@@ -507,11 +507,12 @@ function carFx(car,speed){car.g.updateMatrixWorld(true);const op=Math.max(0,Math
     if(!tr.init){for(let i=0;i<TRL;i++)p.set([tv.x,tv.y-.05,tv.z,tv.x,tv.y+.05,tv.z],i*6);tr.init=true}
     if(Math.hypot(tv.x-p[6],tv.z-p[8])>TSP)p.copyWithin(6,0,p.length-6);p.set([tv.x,tv.y-.05,tv.z,tv.x,tv.y+.05,tv.z],0);let acc=0;for(let i=1;i<TRL;i++){const j=i*6,q=j-6,dx=p[j]-p[q],dz=p[j+2]-p[q+2],d=Math.hypot(dx,dz);if(acc+d>6){const f=d>0?(6-acc)/d:0;for(let k=i;k<TRL;k++){const jj=k*6;for(let c=0;c<6;c++)p[jj+c]=p[q+c]+(p[j+c]-p[q+c])*f}break}acc+=d}tr.m.geometry.attributes.position.needsUpdate=true;tr.m.material.opacity=op})}
 const CARS={
-  ryder:{name:'Ryder RS',type:'Track coupe',len:4.3,bars:[2,4,5],st:{top:71,acc:27,grip:9.8,turn:2.08}},
-  sovereign:{name:'Sovereign GT',type:'Grand tourer',len:4.75,bars:[4,3,4],st:{top:75.5,acc:25,grip:9.0,turn:1.92}},
-  kaida:{name:'Kaida X',type:'Hypercar',len:4.6,bars:[5,4,2],st:{top:78,acc:26,grip:7.6,turn:1.86}},
+  zenith:{name:'Zenith GT',type:'Grand tourer',len:4.72,bars:[4,3,4],st:{top:75.5,acc:25,grip:9.2,turn:1.95}},
+  vortex:{name:'Vortex R',type:'Track coupe',len:4.72,bars:[3,4,5],st:{top:73,acc:26.5,grip:9.9,turn:2.08}},
+  raven:{name:'Raven Spyder',type:'Speedster',len:4.72,bars:[5,4,2],st:{top:78,acc:26,grip:7.8,turn:1.86}},
   concept:{name:'Vertex',type:'Concept car',len:4.7,bars:[3,3,3],st:{top:73.5,acc:25,grip:8.6,turn:1.9}}};
-const CAR_IDS=Object.keys(CARS),validCar=c=>CARS[c]?c:'ryder';
+const LEGACY_CAR={ryder:'vortex',sovereign:'zenith',kaida:'raven'};
+const CAR_IDS=Object.keys(CARS),validCar=c=>CARS[c]?c:(LEGACY_CAR[c]||'zenith');
 const carBars=c=>CARS[c].bars;
 const CAR_TPL={},CAR_LOAD={};const allCars=new Set();
 const trimMat=new THREE.MeshPhysicalMaterial({color:0x0b0c10,metalness:.5,roughness:.3,clearcoat:1,clearcoatRoughness:.05});
@@ -592,7 +593,7 @@ const disposeCar=o=>{scene.remove(o.g);allCars.delete(o);o.trails.forEach(t=>{sc
 buildWorld(TRACKS[store.get('na-track','city')]?store.get('na-track','city'):'city');
 const nameIn=$('#name');nameIn.value=store.get('na-name','');
 let myColor=store.get('na-color',COLORS[0]);if(!COLORS.includes(myColor))myColor=COLORS[0];
-let myCar=validCar(store.get('na-car','ryder'));
+let myCar=validCar(store.get('na-car','zenith'));
 const me={car:makeCar(myColor,myCar),x:0,z:0,y:0,h:0,vx:0,vz:0,vf:0,idx:0,prog:0,nitro:.35,boost:false,steer:0,drift:false,shake:0};
 const race={on:false,st:0,laps:3,go:false,done:false,ft:0,lastSt:0,shownRes:false};
 let bots=[],remotes=new Map();
@@ -741,7 +742,7 @@ function startRace(st,laps,tk){myReady=false;if(tk&&tk!==curTrack)switchTrack(tk
   bots.forEach(b=>{disposeCar(b.car);b.car.g.remove(b.label)});bots=[];
   const total=Math.max(1,hs.length);const want=$('#ai').checked?Math.max(0,4-total):0;
   const names=['Vex','Nova','Raze','Kilo'],cols=['#ffd23d','#7dff6a','#b07bff','#ff7a2e'];
-  for(let k=0;k<want;k++){const b={car:makeCar(cols[k],['sovereign','kaida','concept','ryder'][k%4]),name:names[k],color:cols[k],skill:.86+k*.035,lane:(k%2?-4:4),wob:rnd()*6,v:0,f:0};placeOnGrid(b,total+k);b.s=b.idx;b.label=makeLabel(b.name,b.color);b.car.g.add(b.label);syncCar(b);bots.push(b)}
+  for(let k=0;k<want;k++){const b={car:makeCar(cols[k],['vortex','raven','concept','zenith'][k%4]),name:names[k],color:cols[k],skill:.86+k*.035,lane:(k%2?-4:4),wob:rnd()*6,v:0,f:0};placeOnGrid(b,total+k);b.s=b.idx;b.label=makeLabel(b.name,b.color);b.car.g.add(b.label);syncCar(b);bots.push(b)}
   $('#lap').textContent=`LAP 1/${laps}`;camSnap=true;pushPresence(true)}
 function switchTrack(id){if(!TRACKS[id])return;buildWorld(id);store.set('na-track',id);placeOnGrid(me,0);syncCar(me);rebuildMap();refreshEnv();renderTrackPicker();camSnap=true}
 function renderTrackPicker(){const w=$('#tracks');if(!w)return;w.textContent='';for(const [id,t] of Object.entries(TRACKS)){const b=document.createElement('button');b.className='tk';b.setAttribute('aria-pressed',id===curTrack);
