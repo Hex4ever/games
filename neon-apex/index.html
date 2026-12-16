@@ -60,6 +60,12 @@ kbd.n{background:rgba(42,184,255,.25);border-color:#33e1ff}
 .tk b{font:700 italic 17px 'Chakra Petch',sans-serif}.tk span{font-size:13px;opacity:.7;line-height:1.2}
 .tk[aria-pressed=true]{border-color:var(--hot);background:rgba(255,61,127,.16);box-shadow:0 0 0 1px var(--hot) inset}
 #tracks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}@media(max-width:460px){#tracks{grid-template-columns:1fr}}
+.cp{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);cursor:pointer;text-align:left;min-height:44px}
+.cp b{font:700 italic 17px 'Chakra Petch',sans-serif}.cp small{font-size:13px;opacity:.7}
+.cp[aria-pressed=true]{border-color:var(--cy);background:rgba(51,225,255,.14);box-shadow:0 0 0 1px var(--cy) inset}
+.cp .st{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;width:100%;font-size:12px;opacity:.85;align-items:center}
+.cp .bar5{display:flex;gap:2px}.cp .bar5 i{flex:1;height:5px;border-radius:2px;background:rgba(255,255,255,.18)}.cp .bar5 i.on{background:var(--cy)}
+#carpick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .shr{display:flex;gap:8px;justify-content:flex-end;margin-bottom:6px;min-height:0}
 </style>
 <div id="lobby" class="hide">
@@ -68,6 +74,8 @@ kbd.n{background:rgba(42,184,255,.25);border-color:#33e1ff}
     <p class="sub">Pick a track, drift to fill nitro, burn it on the straights.</p>
     <label for="name">Driver name</label>
     <input id="name" type="text" maxlength="14" autocomplete="off" placeholder="Your name">
+    <label>Car</label>
+    <div id="carpick"></div>
     <label>Paint</label>
     <div class="row" id="swatches"></div>
     <label>Track <span id="tkload" style="font-weight:500;opacity:.7"></span></label>
@@ -82,7 +90,7 @@ kbd.n{background:rgba(42,184,255,.25);border-color:#33e1ff}
     </div>
     <button class="go" id="startBtn">START RACE</button>
     <div class="ctl"><h3>Controls</h3><div id="keys"></div></div>
-    <p class="help" style="font-size:12px">Skies, road and ground textures, barriers, lamps, tyres and rocks: <a href="https://polyhaven.com" style="color:inherit">Poly Haven</a> (CC0), prepared in Blender. Car model: <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept" style="color:inherit">Car Concept</a> by Eric Chadwick, © 2024 Darmstadt Graphics Group, <a href="https://creativecommons.org/licenses/by/4.0/" style="color:inherit">CC BY 4.0</a>. Simplified and recoloured for this game.</p>
+    <p class="help" style="font-size:12px">Skies, road and ground textures, barriers, lamps, tyres and rocks: <a href="https://polyhaven.com" style="color:inherit">Poly Haven</a> (CC0), prepared in Blender. Ryder RS, Sovereign GT and Kaida X are original designs made for this game in Blender. Vertex car model: <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept" style="color:inherit">Car Concept</a> by Eric Chadwick, © 2024 Darmstadt Graphics Group, <a href="https://creativecommons.org/licenses/by/4.0/" style="color:inherit">CC BY 4.0</a>. Simplified and recoloured for this game.</p>
   </div>
 </div>
 
@@ -268,7 +276,7 @@ function scatter(add,geo,mat,count,area,minD,fn){const im=new THREE.InstancedMes
   im.count=n;add(im);return im}
 
 /* ---------- real-world assets: Poly Haven (CC0), prepared in Blender ---------- */
-const ASSETS={car:'car.glb',barrier:'assets/barrier.glb',lamp:'assets/lamp.glb',tyre:'assets/tyre.glb',rocks:'assets/rocks.glb'};
+const ASSETS={ryder:'assets/ryder_rs.glb',sovereign:'assets/sovereign_gt.glb',kaida:'assets/kaida_x.glb',car:'car.glb',barrier:'assets/barrier.glb',lamp:'assets/lamp.glb',tyre:'assets/tyre.glb',rocks:'assets/rocks.glb'};
 const texL=new THREE.TextureLoader(),MAXA=renderer.capabilities.getMaxAnisotropy(),TEXC={};
 function rtex(url,srgb){if(!TEXC[url])TEXC[url]=texL.loadAsync(url).then(t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=MAXA;t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;return t}).catch(()=>null);return TEXC[url]}
 function withRep(t,x,y){if(!t)return null;const c=t.clone();c.repeat.set(x,y);c.needsUpdate=true;c.userData.disposable=true;return c}
@@ -498,7 +506,14 @@ function carFx(car,speed){car.g.updateMatrixWorld(true);const op=Math.max(0,Math
   car.trails.forEach((tr,k)=>{tv.set(k?car.tail.x:-car.tail.x,car.tail.y,car.tail.z).applyMatrix4(car.g.matrixWorld);const p=tr.pos;
     if(!tr.init){for(let i=0;i<TRL;i++)p.set([tv.x,tv.y-.05,tv.z,tv.x,tv.y+.05,tv.z],i*6);tr.init=true}
     if(Math.hypot(tv.x-p[6],tv.z-p[8])>TSP)p.copyWithin(6,0,p.length-6);p.set([tv.x,tv.y-.05,tv.z,tv.x,tv.y+.05,tv.z],0);let acc=0;for(let i=1;i<TRL;i++){const j=i*6,q=j-6,dx=p[j]-p[q],dz=p[j+2]-p[q+2],d=Math.hypot(dx,dz);if(acc+d>6){const f=d>0?(6-acc)/d:0;for(let k=i;k<TRL;k++){const jj=k*6;for(let c=0;c<6;c++)p[jj+c]=p[q+c]+(p[j+c]-p[q+c])*f}break}acc+=d}tr.m.geometry.attributes.position.needsUpdate=true;tr.m.material.opacity=op})}
-let CAR_T=null;const allCars=new Set();
+const CARS={
+  ryder:{name:'Ryder RS',type:'Track coupe',len:4.3,bars:[2,4,5],st:{top:71,acc:27,grip:9.8,turn:2.08}},
+  sovereign:{name:'Sovereign GT',type:'Grand tourer',len:4.75,bars:[4,3,4],st:{top:75.5,acc:25,grip:9.0,turn:1.92}},
+  kaida:{name:'Kaida X',type:'Hypercar',len:4.6,bars:[5,4,2],st:{top:78,acc:26,grip:7.6,turn:1.86}},
+  concept:{name:'Vertex',type:'Concept car',len:4.7,bars:[3,3,3],st:{top:73.5,acc:25,grip:8.6,turn:1.9}}};
+const CAR_IDS=Object.keys(CARS),validCar=c=>CARS[c]?c:'ryder';
+const carBars=c=>CARS[c].bars;
+const CAR_TPL={},CAR_LOAD={};const allCars=new Set();
 const trimMat=new THREE.MeshPhysicalMaterial({color:0x0b0c10,metalness:.5,roughness:.3,clearcoat:1,clearcoatRoughness:.05});
 const sigMat=new THREE.MeshBasicMaterial({color:new THREE.Color(3,1.2,.1)});
 function procVisual(car,vis){
@@ -528,7 +543,7 @@ function procVisual(car,vis){
 }
 function addFlames(body,rearZ,y){const fl=[];for(const x of [-.42,.42]){const f=new THREE.Mesh(flameGeo,flameMat);f.position.set(x,y,rearZ+.82);const core=new THREE.Mesh(coreGeo,coreMat);core.position.z=-.3;f.add(core);f.visible=false;body.add(f);fl.push(f)}return fl}
 function modelVisual(car,vis){
-  const m=CAR_T.clone(true);const tailBox=new THREE.Box3();let hasTail=false;
+  const m=CAR_TPL[car.model].clone(true);const tailBox=new THREE.Box3();let hasTail=false;
   m.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;const n=o.material.name||'';
     if(/^Paint 1/.test(n))o.material=car.paint;else if(/^Paint 2/.test(n))o.material=trimMat;else if(n==='Glass')o.material=glassMat;
     else if(n==='Brakelight'){o.material=tailMat;hasTail=true}else if(n==='Headlight')o.material=headMat;else if(n==='Signallight')o.material=sigMat});
@@ -544,27 +559,28 @@ function modelVisual(car,vis){
   const tail=hasTail?{x:Math.max(.3,(tailBox.max.x-tailBox.min.x)/2*.8),y:(tailBox.min.y+tailBox.max.y)/2,z:tailBox.max.z+.03}:{x:.68,y:.8,z:bb.max.z+.03};
   Object.assign(car,{body,wheels,fronts,tail,flames:addFlames(body,bb.max.z,.34)});
 }
-function buildVisual(car){const wasBoost=car.flames&&car.flames[0]&&car.flames[0].visible;if(car.vis)car.g.remove(car.vis);const vis=new THREE.Group();car.g.add(vis);car.vis=vis;
-  if(CAR_T){try{modelVisual(car,vis)}catch(e){car.g.remove(vis);car.vis=new THREE.Group();car.g.add(car.vis);procVisual(car,car.vis)}}else procVisual(car,vis)}
-function makeCar(color){
+function buildVisual(car){if(car.vis)car.g.remove(car.vis);const vis=new THREE.Group();car.g.add(vis);car.vis=vis;
+  if(CAR_TPL[car.model]){try{modelVisual(car,vis)}catch(e){car.g.remove(vis);car.vis=new THREE.Group();car.g.add(car.vis);procVisual(car,car.vis)}}else{procVisual(car,vis);loadCarModel(car.model)}}
+function loadCarModel(id){if(CAR_LOAD[id])return CAR_LOAD[id];const def=CARS[id];
+  CAR_LOAD[id]=new Promise(res=>{const loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);
+    loader.load(ASSETS[id==='concept'?'car':id],gl=>{const s=gl.scene;s.updateMatrixWorld(true);let bb=new THREE.Box3().setFromObject(s);const c=bb.getCenter(new THREE.Vector3());
+      const hood=s.getObjectByName('BodyHood'),hp=new THREE.Vector3();if(hood)hood.getWorldPosition(hp);
+      const holder=new THREE.Group(),inner=new THREE.Group();inner.add(s);holder.add(inner);
+      if(hood&&hp.z>c.z)inner.rotation.y=Math.PI;inner.updateMatrixWorld(true);
+      bb=new THREE.Box3().setFromObject(inner);const sc=def.len/bb.getSize(new THREE.Vector3()).z;inner.scale.setScalar(sc);inner.updateMatrixWorld(true);
+      bb.setFromObject(inner);const cc=bb.getCenter(new THREE.Vector3());inner.position.set(-cc.x,-bb.min.y,-cc.z);holder.updateMatrixWorld(true);
+      CAR_TPL[id]=holder;for(const car of allCars)if(car.model===id)buildVisual(car);res(holder)},undefined,()=>res(null))});
+  return CAR_LOAD[id]}
+function makeCar(color,model){
   const g=new THREE.Group();g.rotation.order='YXZ';scene.add(g);
   const paint=new THREE.MeshPhysicalMaterial({color,metalness:.6,roughness:.22,clearcoat:1,clearcoatRoughness:.03,envMapIntensity:1.4});
   const sh=new THREE.Mesh(new THREE.PlaneGeometry(2.8,5.6).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false,opacity:.75}));sh.position.y=.05;sh.renderOrder=1;g.add(sh);
   const glowMat=new THREE.MeshBasicMaterial({map:glowTex,color:new THREE.Color(color).multiplyScalar(1.3),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false});
   const glow=new THREE.Mesh(new THREE.PlaneGeometry(3.6,6.4).rotateX(-Math.PI/2),glowMat);glow.position.y=.07;glow.renderOrder=2;g.add(glow);
-  const car={g,paint,glowMat,trails:[makeTrail(),makeTrail()],setColor(c){paint.color.set(c);glowMat.color.set(c).multiplyScalar(1.3)}};
+  const car={g,paint,glowMat,model:validCar(model),trails:[makeTrail(),makeTrail()],setColor(c){paint.color.set(c);glowMat.color.set(c).multiplyScalar(1.3)},setModel(m){m=validCar(m);if(m!==car.model){car.model=m;buildVisual(car)}}};
   buildVisual(car);allCars.add(car);return car;
 }
-{const loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);
- loader.load(ASSETS.car,gl=>{const s=gl.scene;s.updateMatrixWorld(true);let bb=new THREE.Box3().setFromObject(s);const c=bb.getCenter(new THREE.Vector3());
-  const hood=s.getObjectByName('BodyHood'),hp=new THREE.Vector3();if(hood)hood.getWorldPosition(hp);
-  const holder=new THREE.Group(),inner=new THREE.Group();inner.add(s);holder.add(inner);
-  if(hood&&hp.z>c.z)inner.rotation.y=Math.PI;inner.updateMatrixWorld(true);
-  bb=new THREE.Box3().setFromObject(inner);const sc=4.7/bb.getSize(new THREE.Vector3()).z;inner.scale.setScalar(sc);inner.updateMatrixWorld(true);
-  bb.setFromObject(inner);const cc=bb.getCenter(new THREE.Vector3());inner.position.set(-cc.x,-bb.min.y,-cc.z);holder.updateMatrixWorld(true);
-  CAR_T=holder;for(const car of allCars)buildVisual(car);
-  try{const was=me.car.g.visible;}catch{}
- },undefined,()=>{});}
+
 
 function makeLabel(text,color){const c=document.createElement('canvas');c.width=256;c.height=64;const x=c.getContext('2d');
   x.font='700 34px Rajdhani,sans-serif';x.textAlign='center';x.textBaseline='middle';const w=Math.min(240,x.measureText(text).width+30);
@@ -576,7 +592,8 @@ const disposeCar=o=>{scene.remove(o.g);allCars.delete(o);o.trails.forEach(t=>{sc
 buildWorld(TRACKS[store.get('na-track','city')]?store.get('na-track','city'):'city');
 const nameIn=$('#name');nameIn.value=store.get('na-name','');
 let myColor=store.get('na-color',COLORS[0]);if(!COLORS.includes(myColor))myColor=COLORS[0];
-const me={car:makeCar(myColor),x:0,z:0,y:0,h:0,vx:0,vz:0,vf:0,idx:0,prog:0,nitro:.35,boost:false,steer:0,drift:false,shake:0};
+let myCar=validCar(store.get('na-car','ryder'));
+const me={car:makeCar(myColor,myCar),x:0,z:0,y:0,h:0,vx:0,vz:0,vf:0,idx:0,prog:0,nitro:.35,boost:false,steer:0,drift:false,shake:0};
 const race={on:false,st:0,laps:3,go:false,done:false,ft:0,lastSt:0,shownRes:false};
 let bots=[],remotes=new Map();
 const LAPS=()=>race.laps;
@@ -602,6 +619,11 @@ function fxTick(dt){for(const sp of smoke){if(!sp.visible)continue;sp.life-=dt/1
 
 
 /* ---------- swatches / lobby ---------- */
+function renderCarPicker(){const w=$('#carpick');w.textContent='';for(const id of CAR_IDS){const d=CARS[id],b=document.createElement('button');b.className='cp';b.setAttribute('aria-pressed',id===myCar);
+  const n=document.createElement('b');n.textContent=d.name;const t=document.createElement('small');t.textContent=d.type;const st=document.createElement('div');st.className='st';
+  carBars(id).forEach((v,k)=>{const l=document.createElement('span');l.textContent=['Speed','Accel','Handling'][k];const bar=document.createElement('div');bar.className='bar5';for(let q=0;q<5;q++){const i=document.createElement('i');if(q<v)i.className='on';bar.appendChild(i)}st.append(l,bar)});
+  b.append(n,t,st);b.onclick=()=>{myCar=id;store.set('na-car',id);me.car.setModel(id);renderCarPicker();pushPresence(true)};w.appendChild(b)}}
+renderCarPicker();for(const id of CAR_IDS)if(id!==myCar)setTimeout(()=>loadCarModel(id),1500);
 const swWrap=$('#swatches');
 COLORS.forEach(c=>{const b=document.createElement('button');b.className='sw';b.style.background=c;b.style.color=c;b.setAttribute('aria-label','Paint '+c);b.setAttribute('aria-pressed',c===myColor);
   b.onclick=()=>{myColor=c;store.set('na-color',c);me.car.setColor(c);swWrap.querySelectorAll('.sw').forEach(x=>x.setAttribute('aria-pressed',x===b));pushPresence(true)};swWrap.appendChild(b)});
@@ -620,7 +642,7 @@ const net=$('#net');
 function setNet(t){net.textContent=t}
 function validColor(c){return typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)?c:'#cccccc'}
 function pushPresence(force){if(!R0)return;const now=performance.now();if(!force&&now-lastPush<66)return;lastPush=now;
-  const p={n:myName(),c:myColor,m:race.on?'race':'lobby',st:race.st||0,lp:race.laps,tk:race.on?race.tk:curTrack,rd:myReady?1:0,jt:joinTime};
+  const p={n:myName(),c:myColor,cm:myCar,m:race.on?'race':'lobby',st:race.st||0,lp:race.laps,tk:race.on?race.tk:curTrack,rd:myReady?1:0,jt:joinTime};
   if(race.on)Object.assign(p,{x:+me.x.toFixed(2),z:+me.z.toFixed(2),h:+me.h.toFixed(3),s:+me.vf.toFixed(1),p:Math.round(me.prog),f:race.ft||0,b:me.boost?1:0});
   else Object.assign(p,{x:null,z:null,f:0});
   R0.presence(p).catch(()=>{})}
@@ -719,7 +741,7 @@ function startRace(st,laps,tk){myReady=false;if(tk&&tk!==curTrack)switchTrack(tk
   bots.forEach(b=>{disposeCar(b.car);b.car.g.remove(b.label)});bots=[];
   const total=Math.max(1,hs.length);const want=$('#ai').checked?Math.max(0,4-total):0;
   const names=['Vex','Nova','Raze','Kilo'],cols=['#ffd23d','#7dff6a','#b07bff','#ff7a2e'];
-  for(let k=0;k<want;k++){const b={car:makeCar(cols[k]),name:names[k],color:cols[k],skill:.86+k*.035,lane:(k%2?-4:4),wob:rnd()*6,v:0,f:0};placeOnGrid(b,total+k);b.s=b.idx;b.label=makeLabel(b.name,b.color);b.car.g.add(b.label);syncCar(b);bots.push(b)}
+  for(let k=0;k<want;k++){const b={car:makeCar(cols[k],['sovereign','kaida','concept','ryder'][k%4]),name:names[k],color:cols[k],skill:.86+k*.035,lane:(k%2?-4:4),wob:rnd()*6,v:0,f:0};placeOnGrid(b,total+k);b.s=b.idx;b.label=makeLabel(b.name,b.color);b.car.g.add(b.label);syncCar(b);bots.push(b)}
   $('#lap').textContent=`LAP 1/${laps}`;camSnap=true;pushPresence(true)}
 function switchTrack(id){if(!TRACKS[id])return;buildWorld(id);store.set('na-track',id);placeOnGrid(me,0);syncCar(me);rebuildMap();refreshEnv();renderTrackPicker();camSnap=true}
 function renderTrackPicker(){const w=$('#tracks');if(!w)return;w.textContent='';for(const [id,t] of Object.entries(TRACKS)){const b=document.createElement('button');b.className='tk';b.setAttribute('aria-pressed',id===curTrack);
@@ -763,8 +785,8 @@ function stepPlayer(dt,inp){
   const fx=-Math.sin(me.h),fz=-Math.cos(me.h),rx=Math.cos(me.h),rz=-Math.sin(me.h);
   let vf=me.vx*fx+me.vz*fz,vr=me.vx*rx+me.vz*rz;
   me.boost=canDrive&&inp.nitro&&me.nitro>0.01&&vf>5;
-  const vmax=me.boost?VBOOST:VMAX;
-  if(canDrive&&inp.thr&&!inp.brk)vf+=(me.boost?38:24)*(1-Math.max(0,vf)/vmax)*dt;
+  const CS=CARS[myCar].st,vmax=me.boost?CS.top*1.36:CS.top;
+  if(canDrive&&inp.thr&&!inp.brk)vf+=(me.boost?CS.acc+14:CS.acc)*(1-Math.max(0,vf)/vmax)*dt;
   else vf-=vf*.18*dt;
   if(canDrive&&inp.brk){if(vf>0)vf=Math.max(0,vf-42*dt);else vf=Math.max(-16,vf-10*dt)}
   if(race.done)vf-=vf*.9*dt;
@@ -772,8 +794,8 @@ function stepPlayer(dt,inp){
   me.drift=canDrive&&inp.drift&&Math.abs(inp.steer)>0&&vf>22;
   me.steer+=((canDrive?inp.steer:0)-me.steer)*Math.min(1,dt*(inp.steer?6:9));
   const sn=Math.min(Math.abs(vf)/12,1),hi=1-.42*Math.min(Math.abs(vf)/VMAX,1);
-  me.h+=me.steer*1.9*sn*hi*(me.drift?1.5:1)*Math.sign(vf||1)*dt;
-  vr*=Math.exp(-(me.drift?1.6:8.5)*dt);
+  me.h+=me.steer*CS.turn*sn*hi*(me.drift?1.5:1)*Math.sign(vf||1)*dt;
+  vr*=Math.exp(-(me.drift?1.6:CS.grip)*dt);
   if(me.drift){vf-=3*dt;me.nitro=Math.min(1,me.nitro+.24*dt)}
   if(canDrive)me.nitro=Math.min(1,me.nitro+.012*dt);
   if(me.boost)me.nitro=Math.max(0,me.nitro-.3*dt);
@@ -822,8 +844,10 @@ function updateRemotes(dt){for(const [id,r] of remotes){if(r.gone&&Date.now()-r.
     if(!inRace||!Number.isFinite(s.x)||!Number.isFinite(s.z)){if(r){if(!race.on||(r.miss=(r.miss||0)+dt)>3){disposeCar(r.car);remotes.delete(p.peer)}}continue}
     if(r)r.miss=0;
     const col=validColor(s.c),nm=String(s.n||'Driver').slice(0,14);
-    if(!r){r={car:makeCar(col),x:s.x,z:s.z,y:0,h:s.h||0,col,nm,idx:0};r.label=makeLabel(nm,col);r.car.g.add(r.label);r.idx=0;let bd=1e9;for(let i=0;i<N;i+=4){const d=(P[i].x-s.x)**2+(P[i].z-s.z)**2;if(d<bd){bd=d;r.idx=i}}remotes.set(p.peer,r)}
+    const cm=validCar(s.cm);
+    if(!r){r={car:makeCar(col,cm),x:s.x,z:s.z,y:0,h:s.h||0,col,nm,idx:0};r.label=makeLabel(nm,col);r.car.g.add(r.label);r.idx=0;let bd=1e9;for(let i=0;i<N;i+=4){const d=(P[i].x-s.x)**2+(P[i].z-s.z)**2;if(d<bd){bd=d;r.idx=i}}remotes.set(p.peer,r)}
     if(r.col!==col){r.col=col;r.car.setColor(col)}
+    if(r.car.model!==cm)r.car.setModel(cm);
     if(r.nm!==nm){r.nm=nm;r.car.g.remove(r.label);r.label=makeLabel(nm,col);r.car.g.add(r.label)}
     const h=Number.isFinite(+s.h)?+s.h:r.h,sp=Number.isFinite(+s.s)?+s.s:0,lead=.1;
     const tx=s.x+(-Math.sin(h))*sp*lead,tz=s.z+(-Math.cos(h))*sp*lead;
