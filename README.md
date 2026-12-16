@@ -25,6 +25,7 @@ A 3D street racer built with [three.js](https://threejs.org).
 
 ## Credits and licences
 
+- Cars: Apex GT2, Apex RX4 and Apex Hyper are original designs built from our own design sheets with `tools/traced/` (outline tracing, rounded body, texture baked from the sheet views), then finished in Blender.
 - Cars: Zenith GT, Vortex R and Raven Spyder are built in Blender from a generic sport coupe model from Fab (fab.com). `tools/na_coupe.py` converts it to the game's car format and `tools/na_variants.py` adds the rear wing (Vortex R) and the open-top conversion (Raven Spyder).
 - Vertex car model: [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) by Eric Chadwick, © 2024 Darmstadt Graphics Group, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Simplified, compressed and recoloured for this game.
 - Skies: HDRIs by [Poly Haven](https://polyhaven.com) (CC0): Moonless Golf and Spruit Sunrise (from the three.js example assets) and Zwartkops Straight Afternoon.
