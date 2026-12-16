@@ -39,6 +39,7 @@ input[type=text]:focus,button:focus-visible,select:focus-visible{outline:2px sol
 .sw{width:40px;height:40px;border-radius:50%;border:3px solid transparent;cursor:pointer}
 .sw[aria-pressed=true]{border-color:#fff;box-shadow:0 0 14px currentColor}
 .btn{height:46px;padding:0 16px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);font-weight:700;cursor:pointer}
+.go:disabled{background:#3a3150;box-shadow:none;cursor:default;opacity:.85}
 .go{width:100%;height:58px;margin-top:16px;border:0;border-radius:14px;font:700 italic 24px 'Chakra Petch',sans-serif;background:linear-gradient(90deg,var(--hot),#ff7a3d);color:#fff;cursor:pointer;box-shadow:0 8px 30px rgba(255,61,127,.45)}
 #players{list-style:none;padding:0;margin:6px 0 0;display:flex;flex-wrap:wrap;gap:6px}
 #players li{padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.08);font-weight:700;font-size:15px;display:flex;align-items:center;gap:6px}
@@ -569,42 +570,107 @@ nameIn.addEventListener('input',()=>{store.set('na-name',nameIn.value);pushPrese
   const w=$('#keys');for(const [ks,txt] of rows){const k=document.createElement('div');k.className='k';for(const x of ks){const e=document.createElement('kbd');e.textContent=x;if(x==='NITRO'||x==='Shift')e.className='n';k.appendChild(e)}
     const a=document.createElement('div');a.className='a';a.textContent=txt;w.append(k,a)}}
 
-/* ---------- multiplayer (room presence) ---------- */
-let lobbyRoom=null,R0=null,roomLabel='',peers=[],unsubs=[],lastPush=0;
+/* ---------- multiplayer ---------- */
+// Two transports with the same small interface (presence, onPeers, leave):
+// inside Claude the artifact "room" capability; on a normal website PeerJS (free WebRTC, host-relayed star).
+let lobbyRoom=null,R0=null,roomLabel='',peers=[],unsubs=[],lastPush=0,myReady=false,netKind='none';
+const joinTime=Date.now();
 const net=$('#net');
 function setNet(t){net.textContent=t}
 function validColor(c){return typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)?c:'#cccccc'}
 function pushPresence(force){if(!R0)return;const now=performance.now();if(!force&&now-lastPush<66)return;lastPush=now;
-  const p={n:myName(),c:myColor,m:race.on?'race':'lobby',st:race.st||0,lp:race.laps,tk:race.on?race.tk:curTrack};
+  const p={n:myName(),c:myColor,m:race.on?'race':'lobby',st:race.st||0,lp:race.laps,tk:race.on?race.tk:curTrack,rd:myReady?1:0,jt:joinTime};
   if(race.on)Object.assign(p,{x:+me.x.toFixed(2),z:+me.z.toFixed(2),h:+me.h.toFixed(3),s:+me.vf.toFixed(1),p:Math.round(me.prog),f:race.ft||0,b:me.boost?1:0});
   else Object.assign(p,{x:null,z:null,f:0});
   R0.presence(p).catch(()=>{})}
-function humans(){const list=peers.filter(p=>p.kind==='viewer'&&p.presence&&p.presence.n);return list.length?list.sort((a,b)=>a.peer<b.peer?-1:1):[]}
-function renderPlayers(){const ul=$('#players');ul.textContent='';
-  for(const p of humans()){const li=document.createElement('li');const i=document.createElement('i');i.style.background=validColor(p.presence.c);li.append(i,document.createTextNode(String(p.presence.n).slice(0,14)+(p.sameTab?' (you)':'')+(p.presence.m==='race'?' · racing':'')));ul.appendChild(li)}
-  const n=humans().length;if(R0)setNet(`${roomLabel}: ${n} driver${n===1?'':'s'} here. ${n>1?'Anyone can press Start to race everyone.':'Share this page and give friends a room code.'}`)}
-function onPeers(ch){peers=ch.peers;renderPlayers();
+function humans(){const list=peers.filter(p=>p.kind==='viewer'&&p.presence&&p.presence.n);return list.sort((a,b)=>a.peer<b.peer?-1:1)}
+function hostPeer(){const hs=humans();if(!hs.length)return null;const hub=hs.find(p=>p.presence.hb);if(hub)return hub;return hs.slice().sort((a,b)=>((+a.presence.jt||0)-(+b.presence.jt||0))||(a.peer<b.peer?-1:1))[0]}
+function amHost(){const h=hostPeer();return !h||h.sameTab}
+function waitingOn(){return humans().filter(p=>!p.sameTab&&(!p.presence.rd||p.presence.m==='race'))}
+function updateStartBtn(){const b=$('#startBtn');const others=humans().filter(p=>!p.sameTab);
+  if(!R0||!others.length){b.dataset.mode='start';b.disabled=false;b.textContent='START RACE';return}
+  if(amHost()){b.dataset.mode='start';const w=waitingOn();b.disabled=w.length>0;b.textContent=w.length?`WAITING FOR ${w.length} PLAYER${w.length>1?'S':''}`:'START RACE'}
+  else{b.dataset.mode='ready';b.disabled=false;b.textContent=myReady?'READY ✓ · WAITING FOR HOST':'TAP WHEN READY'}}
+function renderPlayers(){const ul=$('#players');ul.textContent='';const h=hostPeer();
+  for(const p of humans()){const li=document.createElement('li');const i=document.createElement('i');i.style.background=validColor(p.presence.c);
+    const tags=[];if(p===h)tags.push('host');if(p.sameTab)tags.push('you');if(p.presence.m==='race')tags.push('racing');else if(p!==h&&p.presence.rd)tags.push('ready ✓');
+    li.append(i,document.createTextNode(String(p.presence.n).slice(0,14)+(tags.length?' · '+tags.join(' · '):'')));if(p!==h&&p.presence.rd&&p.presence.m!=='race')li.style.boxShadow='inset 0 0 0 1px #7dff6a';ul.appendChild(li)}
+  const n=humans().length;
+  if(R0){const host=h&&!h.sameTab?String(h.presence.n).slice(0,14):'you';
+    setNet(n>1?`${roomLabel}: ${n} drivers. ${amHost()?'You are the host: pick the track and laps, then start once everyone is ready.':`${host} is the host and picks the track. Tap Ready when you are set.`}`
+      :`${roomLabel}: just you so far. Share the link and a room code with friends, or race the AI now.`)}
+  updateStartBtn()}
+function onPeers(ch){peers=ch.peers;
   for(const p of ch.left){const r=remotes.get(p.peer);if(r){disposeCar(r.car);remotes.delete(p.peer)}}
-  const now=Date.now();
-  for(const p of peers){const st=p.presence&&p.presence.st;if(typeof st==='number'&&st>race.lastSt&&st>now-2500&&st<now+20000){const lp=[1,3,5].includes(p.presence.lp)?p.presence.lp:3;startRace(st,lp,TRACKS[p.presence.tk]?p.presence.tk:curTrack);break}}
-}
-function bindRoom(r,label){unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];R0=r;roomLabel=label;peers=[];
+  const now=Date.now(),h=hostPeer();
+  if(h&&!h.sameTab){const st=h.presence.st;if(typeof st==='number'&&st>race.lastSt+1500&&st>now-2500&&st<now+20000){const lp=[1,3,5].includes(h.presence.lp)?h.presence.lp:3;startRace(st,lp,TRACKS[h.presence.tk]?h.presence.tk:curTrack)}}
+  renderPlayers()}
+function bindRoom(r,label){unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];R0=r;roomLabel=label;peers=[];myReady=false;
   for(const [,v] of remotes)disposeCar(v.car);remotes.clear();
-  unsubs.push(r.onPeers(onPeers,e=>{setNet('Multiplayer stopped ('+e.code+'). Solo races still work.');R0=null}));
+  unsubs.push(r.onPeers(onPeers,e=>{setNet('Multiplayer stopped ('+(e&&e.code||'error')+'). Solo races still work.');R0=null;updateStartBtn()}));
   pushPresence(true);renderPlayers()}
-(async()=>{let r=null;try{r=window.claude&&window.claude.use?await window.claude.use('room'):null}catch{}
-  if(!r){setNet('Solo mode: race the AI rivals. Live multiplayer with friends works when the game is opened inside Claude.');$('#joinBtn').disabled=true;return}
-  lobbyRoom=r;bindRoom(r,'Open lobby')})();
-$('#joinBtn').onclick=async()=>{if(!lobbyRoom)return;const code=$('#code').value.trim().toLowerCase().replace(/[^a-z0-9_.-]/g,'').slice(0,40);
-  if(R0&&R0!==lobbyRoom){try{await R0.leave()}catch{}}
-  if(!code){bindRoom(lobbyRoom,'Open lobby');return}
-  setNet('Joining room '+code+'…');
-  try{const nr=await lobbyRoom.join(code);bindRoom(nr,'Room "'+code+'"')}catch(e){setNet('Could not join that room ('+(e&&e.code||'error')+'). Try another code.');bindRoom(lobbyRoom,'Open lobby')}};
+
+/* PeerJS transport (website build) */
+const PEER_PREFIX='neonapex-v1-';
+function loadPeerLib(){if(window.Peer)return Promise.resolve(window.Peer);return new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';s.onload=()=>res(window.Peer);s.onerror=rej;document.head.appendChild(s)})}
+function peerRoom(code){return new Promise((resolve,reject)=>{
+  const PO=Object.assign({debug:0},window.NA_PEER_OPTS||{});const listeners=new Set(),errs=new Set();
+  let mine={},list=[],offset=0,gotClock=false,peer=null,hub=null,isHost=false,myId=null,closed=false,resolved=false,tries=0,bTimer=null,lastMsg=0;const states=new Map(),conns=new Map(),seen=new Map();
+  const hb=setInterval(()=>{if(closed)return;const t=Date.now();if(isHost){for(const [id,c] of conns){if(t-(seen.get(id)||t)>6000){try{c.close()}catch(e){}conns.delete(id);states.delete(id);seen.delete(id)}}if(conns.size)schedule()}else if(hub&&hub.open){const out=Object.assign({},mine);if(out.st)out.st=out.st+offset;out.hb=0;try{hub.send({t:'p',p:out})}catch(e){}if(lastMsg&&t-lastMsg>5000){lastMsg=0;try{hub.close()}catch(e){}deliver([]);retry()}}},1000);
+  const api={presence(p){for(const k in p){if(p[k]===null)delete mine[k];else mine[k]=p[k]}const out=Object.assign({},mine);if(out.st)out.st=out.st+offset;out.hb=isHost?1:0;
+      if(isHost){states.set(myId,out);schedule()}else if(hub&&hub.open){try{hub.send({t:'p',p:out})}catch(e){}}return Promise.resolve()},
+    onPeers(fn,err){listeners.add(fn);if(err)errs.add(err);queueMicrotask(()=>fn({peers:list,joined:list,left:[],updated:[]}));return()=>{listeners.delete(fn);if(err)errs.delete(err)}},
+    peers:()=>list,leave(){closed=true;clearTimeout(bTimer);clearInterval(hb);try{peer&&peer.destroy()}catch(e){}return Promise.resolve()},get host(){return isHost}};
+  const deliver=(raw)=>{const prev=new Map(list.map(p=>[p.peer,p]));const next=raw.map(e=>{const pr=Object.assign({},e.p||{});if(typeof pr.st==='number'&&pr.st)pr.st=pr.st-offset;
+      return{peer:e.id,by:null,isMe:e.id===myId,sameTab:e.id===myId,kind:'viewer',guest:false,presence:pr,updatedAt:Date.now()}});
+    const ids=new Set(next.map(p=>p.peer));const ch={peers:next,joined:next.filter(p=>!prev.has(p.peer)),left:[...prev.values()].filter(p=>!ids.has(p.peer)),updated:[]};list=next;listeners.forEach(f=>{try{f(ch)}catch(e){}})};
+  const done=()=>{if(!resolved){resolved=true;resolve(api)}};
+  const fail=e=>{if(!resolved){resolved=true;clearInterval(hb);reject(e)}else errs.forEach(f=>{try{f({code:'upstream_error'})}catch(_){}})};
+  const schedule=()=>{if(bTimer)return;bTimer=setTimeout(()=>{bTimer=null;const raw=[...states].map(([id,p])=>({id,p}));const msg={t:'s',now:Date.now(),list:raw};
+      for(const c of conns.values()){if(c.open){try{c.send(msg)}catch(e){}}}deliver(raw)},50)};
+  const reset=()=>{try{peer&&peer.destroy()}catch(e){}peer=null;hub=null;isHost=false;lastMsg=0;conns.clear();states.clear();seen.clear()};
+  let retrying=false;const retry=()=>{if(closed||retrying)return;retrying=true;reset();tries++;if(tries>8){fail({type:'gave-up'});return}setTimeout(()=>{retrying=false;becomeHost()},300+Math.random()*900*Math.min(tries,4))};
+  function becomeHost(){if(closed)return;if(peer){try{peer.destroy()}catch(e){}}const p=new Peer(PEER_PREFIX+code,PO);peer=p;let opened=false;
+    const to=setTimeout(()=>{if(!opened&&peer===p)retry()},10000);
+    p.on('open',id=>{opened=true;clearTimeout(to);isHost=true;myId=id;offset=0;tries=0;const out=Object.assign({},mine);out.hb=1;states.set(myId,out);schedule();done()});
+    p.on('connection',c=>{c.on('open',()=>{conns.set(c.peer,c);seen.set(c.peer,Date.now());schedule()});c.on('data',d=>{seen.set(c.peer,Date.now());if(d&&d.t==='p'&&d.p&&typeof d.p==='object'){const prev=states.get(c.peer);states.set(c.peer,d.p);if(!prev||JSON.stringify(prev)!==JSON.stringify(d.p))schedule()}});
+      const drop=()=>{conns.delete(c.peer);states.delete(c.peer);seen.delete(c.peer);schedule()};c.on('close',drop);c.on('error',drop)});
+    p.on('disconnected',()=>{if(!closed&&peer===p){try{p.reconnect()}catch(e){}}});
+    p.on('error',e=>{if(peer!==p)return;clearTimeout(to);if(e.type==='unavailable-id'){try{p.destroy()}catch(_){}peer=null;becomeClient()}else if(!opened){if(['network','server-error','socket-error','browser-incompatible','ssl-unavailable'].includes(e.type)&&!resolved){fail(e)}else retry()}})}
+  function becomeClient(){if(closed)return;if(peer){try{peer.destroy()}catch(e){}}const p=new Peer(PO);peer=p;let joined=false;
+    const to=setTimeout(()=>{if(!joined&&peer===p)retry()},12000);
+    p.on('open',id=>{myId=id;const c=p.connect(PEER_PREFIX+code,{reliable:true,serialization:'json'});hub=c;
+      c.on('open',()=>{joined=true;lastMsg=Date.now();clearTimeout(to);tries=0;const out=Object.assign({},mine);if(out.st)out.st=out.st+offset;out.hb=0;try{c.send({t:'p',p:out})}catch(e){}done()});
+      c.on('data',d=>{lastMsg=Date.now();if(!d||d.t!=='s'||!Array.isArray(d.list))return;const o=d.now-Date.now()+25;offset=gotClock?offset*.9+o*.1:o;gotClock=true;deliver(d.list)});
+      const lost=()=>{if(peer===p&&!closed){deliver([]);retry()}};c.on('close',lost);c.on('error',lost)});
+    p.on('error',e=>{if(peer!==p)return;if(e.type==='peer-unavailable'){clearTimeout(to);retry()}else if(!joined&&!resolved&&['network','server-error','socket-error','browser-incompatible'].includes(e.type)){clearTimeout(to);fail(e)}});
+    p.on('disconnected',()=>{if(!closed&&peer===p){try{p.reconnect()}catch(e){}}})}
+  becomeHost()})}
+
+const cleanCode=v=>String(v||'').trim().toLowerCase().replace(/[^a-z0-9_.-]/g,'').slice(0,40);
+(async()=>{const inClaude=!!(window.claude&&window.claude.use);let r=null;
+  if(inClaude){try{r=await window.claude.use('room')}catch{}}
+  if(r){netKind='claude';lobbyRoom=r;bindRoom(r,'Open lobby');return}
+  if(inClaude){setNet('Solo mode: live multiplayer is not available in this view. You can still race AI rivals.');$('#joinBtn').disabled=true;return}
+  netKind='peer';setNet('Connecting to the open lobby…');
+  try{await loadPeerLib();const pr=await peerRoom('open-lobby');bindRoom(pr,'Open lobby')}catch(e){setNet('Could not reach the multiplayer server. Solo races still work, and you can try a room code.')}})();
+$('#joinBtn').onclick=async()=>{const code=cleanCode($('#code').value);
+  if(netKind==='claude'){if(R0&&R0!==lobbyRoom){try{await R0.leave()}catch{}}
+    if(!code){bindRoom(lobbyRoom,'Open lobby');return}setNet('Joining room '+code+'…');
+    try{const nr=await lobbyRoom.join(code);bindRoom(nr,'Room "'+code+'"')}catch(e){setNet('Could not join that room ('+(e&&e.code||'error')+'). Try another code.');bindRoom(lobbyRoom,'Open lobby')}return}
+  if(netKind!=='peer'&&netKind!=='none')return;
+  const b=$('#joinBtn');b.disabled=true;setNet(code?'Joining room '+code+'…':'Joining the open lobby…');
+  try{await loadPeerLib();if(R0){unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];try{await R0.leave()}catch{}R0=null}
+    netKind='peer';const pr=await peerRoom(code||'open-lobby');bindRoom(pr,code?'Room "'+code+'"':'Open lobby')}
+  catch(e){setNet('Could not join ('+(e&&e.type||'network')+'). Check your connection and try again.')}
+  b.disabled=false};
 
 /* ---------- race flow ---------- */
 const lobbyEl=$('#lobby'),hud=$('#hud'),pad=$('#pad'),resEl=$('#res');
-$('#startBtn').onclick=()=>{audioInit();const st=Date.now()+4200;race.laps=+$('#laps').value;startRace(st,race.laps,curTrack);pushPresence(true)};
-function startRace(st,laps,tk){if(tk&&tk!==curTrack)switchTrack(tk);race.tk=curTrack;race.lastSt=st;race.st=st;race.laps=laps;race.on=true;race.go=false;race.done=false;race.ft=0;race.shownRes=false;
+$('#startBtn').onclick=()=>{audioInit();const b=$('#startBtn');
+  if(b.dataset.mode==='ready'){myReady=!myReady;pushPresence(true);renderPlayers();return}
+  if(b.disabled)return;const st=Date.now()+4200;race.laps=+$('#laps').value;startRace(st,race.laps,curTrack);pushPresence(true)};
+function startRace(st,laps,tk){myReady=false;if(tk&&tk!==curTrack)switchTrack(tk);race.tk=curTrack;race.lastSt=st;race.st=st;race.laps=laps;race.on=true;race.go=false;race.done=false;race.ft=0;race.shownRes=false;
   lobbyEl.classList.add('hide');resEl.classList.add('hide');hud.classList.remove('hide');if(mobile)pad.classList.remove('hide');
   const hs=humans();let slot=hs.findIndex(p=>p.sameTab);if(slot<0)slot=0;
   placeOnGrid(me,slot);me.nitro=.35;me.vf=0;syncCar(me);
@@ -619,7 +685,9 @@ function renderTrackPicker(){const w=$('#tracks');if(!w)return;w.textContent='';
 function leaveRace(){race.on=false;race.st=0;hud.classList.add('hide');pad.classList.add('hide');resEl.classList.add('hide');lobbyEl.classList.remove('hide');
   bots.forEach(b=>disposeCar(b.car));bots=[];placeOnGrid(me,0);syncCar(me);me.boost=false;pushPresence(true);renderPlayers()}
 $('#exit').onclick=leaveRace;$('#toLobby').onclick=leaveRace;
-$('#again').onclick=()=>{audioInit();const st=Date.now()+4200;startRace(st,race.laps,curTrack);pushPresence(true)};
+$('#again').onclick=()=>{audioInit();const others=humans().filter(p=>!p.sameTab);
+  if(R0&&others.length){leaveRace();if(!amHost()){myReady=true;pushPresence(true)}renderPlayers();return}
+  const st=Date.now()+4200;startRace(st,race.laps,curTrack);pushPresence(true)};
 
 /* ---------- input ---------- */
 const keys={};
@@ -706,7 +774,7 @@ function collide(o){const dx=me.x-o.x,dz=me.z-o.z,d2=dx*dx+dz*dz;if(d2<5.6&&d2>1
 /* ---------- remotes ---------- */
 function updateRemotes(dt){
   for(const p of peers){if(p.sameTab||p.kind!=='viewer')continue;const s=p.presence||{};
-    const inRace=race.on&&s.m==='race'&&s.st===race.st&&typeof s.x==='number';
+    const inRace=race.on&&s.m==='race'&&typeof s.st==='number'&&Math.abs(s.st-race.st)<1500&&typeof s.x==='number';
     let r=remotes.get(p.peer);
     if(!inRace){if(r){disposeCar(r.car);remotes.delete(p.peer)}continue}
     const col=validColor(s.c),nm=String(s.n||'Driver').slice(0,14);

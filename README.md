@@ -13,11 +13,19 @@ A 3D street racer built with [three.js](https://threejs.org).
 - Keyboard controls on desktop (W/↑ gas, S/↓ brake, A/D steer, Space drift, Shift boost) and touch buttons on phones
 - Adjusts its own graphics quality on slower devices
 
-Live multiplayer uses Claude's artifact room feature, so it only works when the game is opened inside Claude. On a normal website the game runs in solo mode against AI rivals. Adding multiplayer here would need a realtime backend (for example a WebSocket server or a service like Liveblocks, PartyKit or Supabase Realtime).
+### Multiplayer
+
+- Everyone on the site starts in the open lobby. Type the same room code and tap Join to race only with friends.
+- The first person in a room is the host and picks the track and laps. Everyone else taps Ready, and the host's Start unlocks once all players are ready.
+- If the host leaves, another player takes over the room automatically.
+- On the website, multiplayer uses [PeerJS](https://peerjs.com) (WebRTC): players connect directly, and PeerJS's free public server only helps them find each other. No backend or account is needed. A few strict mobile or office networks can block direct connections.
+- Inside Claude, the same game uses Claude's artifact room feature instead.
+- AI rivals are local to each player, so turn them off for friends-only races.
 
 ## Credits and licences
 
 - Car model: [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) by Eric Chadwick, © 2024 Darmstadt Graphics Group, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Simplified, compressed and recoloured for this game.
 - Skies: HDRIs by [Poly Haven](https://polyhaven.com) (CC0): Moonless Golf, Spruit Sunrise and Quarry 01, taken from the three.js example assets.
+- Networking: [PeerJS](https://github.com/peers/peerjs) (MIT), loaded from the jsDelivr CDN.
 - Engine: [three.js](https://github.com/mrdoob/three.js) (MIT), loaded from the jsDelivr CDN.
 - Fonts: Chakra Petch and Rajdhani from Google Fonts (SIL Open Font License).
