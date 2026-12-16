@@ -182,7 +182,8 @@ let seed=1337;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed
 /* ---------- renderer ---------- */
 const canvas=$('#gl');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:!mobile,powerPreference:'high-performance'});
-let PR=Math.min(devicePixelRatio,mobile?1.5:2);
+const MAXPX=mobile?2.2e6:3.2e6;const prFor=()=>Math.max(1,Math.min(devicePixelRatio||1,mobile?1.5:2,Math.sqrt(MAXPX/Math.max(1,innerWidth*innerHeight))));
+let PR=prFor();
 renderer.setPixelRatio(PR);renderer.setSize(innerWidth,innerHeight);
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.7;
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -631,10 +632,13 @@ function fxTick(dt){for(const sp of smoke){if(!sp.visible)continue;sp.life-=dt/1
 
 /* ---------- swatches / lobby ---------- */
 /* ---------- showroom: live 3D preview of the selected car + card thumbnails ---------- */
-const show=(()=>{const cv=$('#carcv');let r;
-  try{r=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true,preserveDrawingBuffer:true})}catch(e){$('#carshow').style.display='none';return null}
-  r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.1;r.outputColorSpace=THREE.SRGBColorSpace;r.setPixelRatio(Math.min(devicePixelRatio||1,2));
-  const s=new THREE.Scene(),pm=new THREE.PMREMGenerator(r);s.environment=pm.fromScene(new RoomEnvironment(),.04).texture;
+const show=(()=>{let cv=$('#carcv'),r=null,envTex=null;
+  function ensure(){if(r)return true;try{r=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true,powerPreference:'high-performance'})}catch(e){$('#carshow').style.display='none';return false}
+    r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.1;r.outputColorSpace=THREE.SRGBColorSpace;r.setPixelRatio(Math.min(devicePixelRatio||1,2));
+    const pm=new THREE.PMREMGenerator(r);envTex=pm.fromScene(new RoomEnvironment(),.04).texture;pm.dispose();s.environment=envTex;w=0;h=0;return true}
+  function release(){if(!r)return;try{envTex&&envTex.dispose();r.dispose();r.forceContextLoss()}catch(e){}r=null;envTex=null;s.environment=null;
+    const n=cv.cloneNode(false);cv.replaceWith(n);cv=n;bind(cv)}
+  const s=new THREE.Scene();
   s.add(new THREE.HemisphereLight(0xbfd8ff,0x241638,.9));const key=new THREE.DirectionalLight(0xffffff,2.4);key.position.set(4,7,5);s.add(key);
   const rimA=new THREE.DirectionalLight(0xff3d7f,1.8);rimA.position.set(-6,2.5,-4);s.add(rimA);const rimB=new THREE.DirectionalLight(0x33e1ff,1.4);rimB.position.set(6,2,-5);s.add(rimB);
   const floor=new THREE.Mesh(new THREE.CircleGeometry(4.4,72).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:0x140e26,roughness:.32,metalness:.65}));s.add(floor);
@@ -646,7 +650,7 @@ const show=(()=>{const cv=$('#carcv');let r;
   function dress(id){const m=CAR_TPL[id].clone(true);m.traverse(o=>{if(!o.isMesh)return;const n=o.material.name||'';
     if(/^Paint 1/.test(n))o.material=paint;else if(/^Paint 2/.test(n))o.material=trimMat;else if(n==='Glass')o.material=glassMat;
     else if(n==='Brakelight')o.material=tailMat;else if(n==='Headlight')o.material=headMat;else if(n==='Signallight')o.material=sigMat});return m}
-  function fit(){const cw=cv.clientWidth|0,ch=cv.clientHeight|0;if(cw<2||ch<2)return false;if(cw!==w||ch!==h){w=cw;h=ch;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}return true}
+  function fit(){if(!ensure())return false;const cw=cv.clientWidth|0,ch=cv.clientHeight|0;if(cw<2||ch<2)return false;if(cw!==w||ch!==h){w=cw;h=ch;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}return true}
   function aim(len,k){const d=Math.max(6.8,len*(k||1.78));cam.position.set(0,d*.3,d);cam.lookAt(0,.42,0)}
   function draw(){if(!fit())return;pivot.rotation.y=ang;r.render(s,cam)}
   function set(id){curId=id;$('#cshName').textContent=CARS[id].name;$('#cshType').textContent=CARS[id].type;
@@ -654,14 +658,15 @@ const show=(()=>{const cv=$('#carcv');let r;
     if(car)pivot.remove(car);car=dress(id);pivot.add(car);aim(CARS[id].len);draw()}
   function thumb(id){if(!CAR_TPL[id]||!fit())return null;const keep=car,ka=ang;if(keep)pivot.remove(keep);const m=dress(id);pivot.add(m);
     const ow=w,oh=h;r.setSize(320,152,false);cam.aspect=320/152;cam.updateProjectionMatrix();aim(CARS[id].len,1.42);ang=.75;pivot.rotation.y=ang;r.render(s,cam);
-    const url=r.domElement.toDataURL('image/webp',.85);pivot.remove(m);if(keep)pivot.add(keep);ang=ka;w=0;h=0;fit();if(curId)aim(CARS[curId].len);draw();
+    const url=cv.toDataURL('image/webp',.85);pivot.remove(m);if(keep)pivot.add(keep);ang=ka;w=0;h=0;fit();if(curId)aim(CARS[curId].len);draw();
     thumbs[id]=url;const img=document.querySelector('.cp img[data-id="'+id+'"]');if(img)img.src=url;return url}
   function setPaint(c){paint.color.set(c);for(const id in thumbs)thumb(id);draw()}
-  cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,a:ang};cv.setPointerCapture(e.pointerId)});
-  cv.addEventListener('pointermove',e=>{if(drag){ang=drag.a+(e.clientX-drag.x)*.012;draw()}});
-  const end=()=>{drag=null};cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+  function bind(c){c.addEventListener('pointerdown',e=>{drag={x:e.clientX,a:ang};c.setPointerCapture(e.pointerId)});
+    c.addEventListener('pointermove',e=>{if(drag){ang=drag.a+(e.clientX-drag.x)*.012;draw()}});
+    const end=()=>{drag=null};c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end)}
+  bind(cv);
   function tick(dt){if(!car)return;if(!drag)ang+=dt*spin;draw()}
-  return {set,thumb,thumbs,tick,setPaint}})();
+  return {set,thumb,thumbs,tick,setPaint,release,redraw:draw}})();
 function renderCarPicker(){const w=$('#carpick');w.textContent='';for(const id of CAR_IDS){const d=CARS[id],b=document.createElement('button');b.className='cp';b.setAttribute('aria-pressed',id===myCar);
   const im=document.createElement('img');im.dataset.id=id;im.alt='';if(show&&show.thumbs[id])im.src=show.thumbs[id];
   const n=document.createElement('b');n.textContent=d.name;const t=document.createElement('small');t.textContent=d.type;const st=document.createElement('div');st.className='st';
@@ -780,7 +785,7 @@ $('#startBtn').onclick=()=>{audioInit();const b=$('#startBtn');
   if(b.dataset.mode==='ready'){myReady=!myReady;pushPresence(true);renderPlayers();return}
   if(b.disabled)return;const st=Date.now()+4200;race.laps=+$('#laps').value;startRace(st,race.laps,curTrack);pushPresence(true)};
 function startRace(st,laps,tk){myReady=false;if(tk&&tk!==curTrack)switchTrack(tk);race.tk=curTrack;race.lastSt=st;race.st=st;race.laps=laps;race.on=true;race.go=false;race.done=false;race.ft=0;race.shownRes=false;
-  lobbyEl.classList.add('hide');resEl.classList.add('hide');hud.classList.remove('hide');if(mobile)pad.classList.remove('hide');
+  lobbyEl.classList.add('hide');if(show)show.release();resEl.classList.add('hide');hud.classList.remove('hide');if(mobile)pad.classList.remove('hide');
   const hs=humans();let slot=hs.findIndex(p=>p.sameTab);if(slot<0)slot=0;
   placeOnGrid(me,slot);me.nitro=.35;me.vf=0;syncCar(me);
   bots.forEach(b=>{disposeCar(b.car);b.car.g.remove(b.label)});bots=[];
@@ -792,7 +797,7 @@ function switchTrack(id){if(!TRACKS[id])return;buildWorld(id);store.set('na-trac
 function renderTrackPicker(){const w=$('#tracks');if(!w)return;w.textContent='';for(const [id,t] of Object.entries(TRACKS)){const b=document.createElement('button');b.className='tk';b.setAttribute('aria-pressed',id===curTrack);
   const n=document.createElement('b');n.textContent=t.name;const d=document.createElement('span');d.textContent=t.desc;b.append(n,d);b.onclick=()=>{if(id!==curTrack){$('#tkload').textContent='Building track…';setTimeout(()=>{switchTrack(id);$('#tkload').textContent='';pushPresence(true)},30)}};w.appendChild(b)}}
 function flushEnv(){if(envPending){envPending=false;const hidden=[];for(const c of allCars){if(c.g.visible){c.g.visible=false;hidden.push(c)}}try{const old=scene.environment;scene.environment=pmrem.fromScene(scene,0.02,1,15000).texture;if(old&&old!==scene.environment)old.dispose()}catch(e){}hidden.forEach(c=>c.g.visible=true)}}
-function leaveRace(){setTimeout(flushEnv,50);race.on=false;race.st=0;hud.classList.add('hide');pad.classList.add('hide');resEl.classList.add('hide');lobbyEl.classList.remove('hide');
+function leaveRace(){setTimeout(flushEnv,50);race.on=false;race.st=0;hud.classList.add('hide');pad.classList.add('hide');resEl.classList.add('hide');lobbyEl.classList.remove('hide');if(show)requestAnimationFrame(()=>show.redraw());
   bots.forEach(b=>disposeCar(b.car));bots=[];placeOnGrid(me,0);syncCar(me);me.boost=false;pushPresence(true);renderPlayers()}
 $('#exit').onclick=leaveRace;$('#toLobby').onclick=leaveRace;
 $('#again').onclick=()=>{audioInit();const others=humans().filter(p=>!p.sameTab);
@@ -958,7 +963,7 @@ function loop(now){requestAnimationFrame(loop);let dt=Math.min(.05,(now-last)/10
 }
 let lastW=0,lastH=0,lastPR=0,rzT=0;
 function drawNow(){try{if(useBloom)composer.render();else renderer.render(scene,camera)}catch(e){}}
-function resize(force){const w=innerWidth,h=innerHeight,pr=renderer.getPixelRatio();if(!force&&w===lastW&&h===lastH&&pr===lastPR)return;lastW=w;lastH=h;lastPR=pr;
+function resize(force){const w=innerWidth,h=innerHeight;if(!slow){const want=prFor();if(Math.abs(want-PR)>.05){PR=want;renderer.setPixelRatio(PR);composer.setPixelRatio(PR)}}const pr=renderer.getPixelRatio();if(!force&&w===lastW&&h===lastH&&pr===lastPR)return;lastW=w;lastH=h;lastPR=pr;
   renderer.setSize(w,h);composer.setSize(w,h);setFx();bloom.resolution.set(w/2,h/2);camera.aspect=w/h;camera.updateProjectionMatrix();drawNow()}
 addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(resize,120)});
 lastW=innerWidth;lastH=innerHeight;lastPR=renderer.getPixelRatio();
