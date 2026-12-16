@@ -94,6 +94,7 @@ kbd.n{background:rgba(42,184,255,.25);border-color:#33e1ff}
     <div class="opts">
       <span>Laps <select id="laps"><option>1</option><option selected>3</option><option>5</option></select></span>
       <span class="row"><input type="checkbox" id="ai" checked><label for="ai" style="margin:0;opacity:1">AI rivals</label></span>
+      <span>Graphics <select id="gfx"><option value="auto">Auto</option><option value="high">High</option><option value="low">Low</option></select></span>
     </div>
     <button class="go" id="startBtn">START RACE</button>
     <div class="ctl"><h3>Controls</h3><div id="keys"></div></div>
@@ -181,12 +182,17 @@ let seed=1337;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed
 
 /* ---------- renderer ---------- */
 const canvas=$('#gl');
-const renderer=new THREE.WebGLRenderer({canvas,antialias:!mobile,powerPreference:'high-performance'});
-const MAXPX=mobile?2.2e6:3.2e6;const prFor=()=>Math.max(1,Math.min(devicePixelRatio||1,mobile?1.5:2,Math.sqrt(MAXPX/Math.max(1,innerWidth*innerHeight))));
+/* graphics quality: 'auto' picks Low on phone-class / integrated GPUs (e.g. Apple A-series in the MacBook Neo) */
+const GPU_NAME=(()=>{try{const g=document.createElement('canvas').getContext('webgl2'),e=g&&g.getExtension('WEBGL_debug_renderer_info');const n=e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):'';const l=g&&g.getExtension('WEBGL_lose_context');l&&l.loseContext();return n||''}catch(e){return ''}})();
+const WEAK_GPU=/Apple A\d|Mali|Adreno|PowerVR|Intel/i.test(GPU_NAME);
+const GFX=['auto','high','low'].includes(store.get('na-gfx','auto'))?store.get('na-gfx','auto'):'auto';
+const LOWGFX=GFX==='low'||(GFX==='auto'&&(WEAK_GPU||mobile));
+const renderer=new THREE.WebGLRenderer({canvas,antialias:!LOWGFX,powerPreference:'high-performance'});
+const MAXPX=LOWGFX?1.9e6:3.2e6;const prFor=()=>Math.max(1,Math.min(devicePixelRatio||1,LOWGFX?1.35:2,Math.sqrt(MAXPX/Math.max(1,innerWidth*innerHeight))));
 let PR=prFor();
 renderer.setPixelRatio(PR);renderer.setSize(innerWidth,innerHeight);
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.7;
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=LOWGFX?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,0.3,12000);
 
@@ -203,7 +209,7 @@ scene.fog=new THREE.Fog(0x2c2a4a,260,2300);
 
 const hemiL=new THREE.HemisphereLight(0x8fa6ff,0x2a1e2a,1.15);scene.add(hemiL);
 const sun=new THREE.DirectionalLight(0xff9a5c,1.7);
-sun.castShadow=true;const SM=mobile?1024:2048;sun.shadow.mapSize.set(SM,SM);
+sun.castShadow=true;const SM=LOWGFX?1024:2048;sun.shadow.mapSize.set(SM,SM);
 Object.assign(sun.shadow.camera,{left:-40,right:40,top:40,bottom:-40,near:1,far:400});sun.shadow.bias=-0.0004;sun.shadow.normalBias=0.04;
 scene.add(sun,sun.target);
 
@@ -222,7 +228,7 @@ const cine=new ShaderPass({uniforms:{tDiffuse:{value:null},uBlur:{value:0},uTime
  col.rgb=mix(col.rgb,col.rgb*col.rgb*(3.-2.*col.rgb),.18);
  float g=fract(sin(dot(vUv*vec2(12.9898,78.233)+fract(uTime),vec2(1.)))*43758.5453)-.5;col.rgb+=g*.03;gl_FragColor=col;}`});
 composer.addPass(cine);
-let useBloom=true;
+let useBloom=!LOWGFX;
 
 /* ---------- textures ---------- */
 function tex(w,h,draw,rep){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=renderer.capabilities.getMaxAnisotropy();if(rep){t.wrapS=t.wrapT=THREE.RepeatWrapping}return t}
@@ -633,7 +639,7 @@ function fxTick(dt){for(const sp of smoke){if(!sp.visible)continue;sp.life-=dt/1
 /* ---------- swatches / lobby ---------- */
 /* ---------- showroom: live 3D preview of the selected car + card thumbnails ---------- */
 const show=(()=>{let cv=$('#carcv'),r=null,envTex=null;
-  function ensure(){if(r)return true;try{r=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true,powerPreference:'high-performance'})}catch(e){$('#carshow').style.display='none';return false}
+  function ensure(){if(r)return true;try{r=new THREE.WebGLRenderer({canvas:cv,antialias:!LOWGFX,alpha:true,powerPreference:'high-performance'})}catch(e){$('#carshow').style.display='none';return false}
     r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.1;r.outputColorSpace=THREE.SRGBColorSpace;r.setPixelRatio(Math.min(devicePixelRatio||1,2));
     const pm=new THREE.PMREMGenerator(r);envTex=pm.fromScene(new RoomEnvironment(),.04).texture;pm.dispose();s.environment=envTex;w=0;h=0;return true}
   function release(){if(!r)return;try{envTex&&envTex.dispose();r.dispose();r.forceContextLoss()}catch(e){}r=null;envTex=null;s.environment=null;
@@ -673,6 +679,8 @@ function renderCarPicker(){const w=$('#carpick');w.textContent='';for(const id o
   carBars(id).forEach((v,k)=>{const l=document.createElement('span');l.textContent=['Speed','Accel','Handling'][k];const bar=document.createElement('div');bar.className='bar5';for(let q=0;q<5;q++){const i=document.createElement('i');if(q<v)i.className='on';bar.appendChild(i)}st.append(l,bar)});
   b.append(im,n,t,st);b.onclick=()=>{myCar=id;store.set('na-car',id);me.car.setModel(id);renderCarPicker();if(show)show.set(id);pushPresence(true)};w.appendChild(b)}}
 renderCarPicker();if(show)show.set(myCar);
+{const g=$('#gfx');g.value=GFX;g.options[0].textContent='Auto ('+(LOWGFX&&GFX==='auto'?'Low':GFX==='auto'?'High':'')+')';if(GFX!=='auto')g.options[0].textContent='Auto';
+  g.title=GPU_NAME?('Graphics chip: '+GPU_NAME):'';g.onchange=()=>{store.set('na-gfx',g.value);$('#load').classList.remove('hide');setTimeout(()=>location.reload(),60)}}
 CAR_IDS.forEach((id,k)=>setTimeout(()=>{const p=loadCarModel(id);if(p&&p.then)p.then(()=>{if(show)show.thumb(id)})},id===myCar?0:600+k*250));
 const swWrap=$('#swatches');
 COLORS.forEach(c=>{const b=document.createElement('button');b.className='sw';b.style.background=c;b.style.color=c;b.setAttribute('aria-label','Paint '+c);b.setAttribute('aria-pressed',c===myColor);
