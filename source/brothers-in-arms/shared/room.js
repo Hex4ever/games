@@ -3,6 +3,13 @@ import { WEAPONS, PRIMARIES, MAX_HP, RESPAWN_TIME, MATCH_TIME, INTERMISSION } fr
 import { solidsToBoxes, lineOfSight, PLAYER } from './geom.js';
 import { buildNav } from './nav.js';
 
+// Distance from point c to the ray o + t*d (d normalised, t >= 0).
+function rayPointDist(o, d, c) {
+  const vx = c[0] - o[0], vy = c[1] - o[1], vz = c[2] - o[2];
+  const t = Math.max(0, vx * d[0] + vy * d[1] + vz * d[2]);
+  return Math.hypot(vx - d[0] * t, vy - d[1] * t, vz - d[2] * t);
+}
+
 const BOT_NAMES = ['Viper', 'Ghost', 'Hammer', 'Raven', 'Blaze', 'Nomad', 'Havoc', 'Falcon', 'Wolf', 'Cobra', 'Titan', 'Reaper', 'Jester', 'Maverick', 'Onyx', 'Sarge'];
 const SPAWN_PROTECT = 2.0;
 
@@ -154,6 +161,7 @@ export class Room {
 
   // ---------------- messages ----------------
   onMessage(p, m) {
+    if (!m || typeof m !== 'object') return;
     this.lastActive = Date.now();
     switch (m.t) {
       case 'spawn':
@@ -196,6 +204,11 @@ export class Room {
     this.broadcast({ t: 'fire', id: p.id, w: m.w, o: m.o, d: m.d, e: m.e }, p.id);
     if (!Array.isArray(m.hits)) return;
     const o = m.o.map(Number);
+    if (o.length !== 3 || m.d.length !== 3 || !o.every(Number.isFinite)) return;
+    const d = m.d.map(Number);
+    const dl = Math.hypot(d[0], d[1], d[2]);
+    if (!(dl > 0.5 && dl < 1.5)) return;
+    d[0] /= dl; d[1] /= dl; d[2] /= dl;
     if (Math.hypot(o[0] - p.p[0], o[1] - (p.p[1] + 1.4), o[2] - p.p[2]) > 4) return;
     let pelletsUsed = 0;
     for (const h of m.hits.slice(0, wd.pellets)) {
@@ -207,9 +220,14 @@ export class Room {
       if (dist > wd.range + 4) continue;
       const chest = [t.p[0], t.p[1] + 1.2, t.p[2]], head = [t.p[0], t.p[1] + 1.65, t.p[2]], feet = [t.p[0], t.p[1] + 0.4, t.p[2]];
       if (!lineOfSight(this.boxes, o, chest) && !lineOfSight(this.boxes, o, head) && !lineOfSight(this.boxes, o, feet)) continue;
-      let dmg = wd.dmg * n * (h.head ? wd.head : 1);
+      // The shot ray must pass near the target. Allow for weapon spread and for
+      // the target having moved since the shooter saw it (network lag).
+      const slack = 0.9 + dist * ((wd.hipSpread || wd.spread) + wd.moveSpread + 0.03);
+      if (rayPointDist(o, d, chest) > slack + 0.6 && rayPointDist(o, d, head) > slack && rayPointDist(o, d, feet) > slack) continue;
+      const isHead = !!h.head && rayPointDist(o, d, head) <= 0.35 + dist * ((wd.hipSpread || wd.spread) + wd.moveSpread + 0.02);
+      let dmg = wd.dmg * n * (isHead ? wd.head : 1);
       if (m.w === 'shotgun') dmg *= clamp(1 - (dist - 7) / 28, 0.35, 1);
-      this.damage(t, p, dmg, !!h.head, m.w);
+      this.damage(t, p, dmg, isHead, m.w);
     }
   }
 

@@ -27,6 +27,7 @@ wss.on('connection', (ws) => {
   ws.on('message', (data) => {
     let m;
     try { m = JSON.parse(data); } catch { return; }
+    if (!m || typeof m !== 'object' || Array.isArray(m)) return;
     if (!player) {
       if (m.t !== 'join') return;
       room = getRoom(m.room, m.map);
@@ -34,7 +35,7 @@ wss.on('connection', (ws) => {
       player = room.addHuman(ws, String(m.name || ''), m.team);
       return;
     }
-    room.onMessage(player, m);
+    try { room.onMessage(player, m); } catch (e) { console.warn('bad message', e.message); }
   });
   ws.on('close', () => { if (room && player) room.removePlayer(player.id); });
 });

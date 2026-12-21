@@ -154,7 +154,12 @@ function segHandler(id, fn) { document.querySelectorAll(`#${id} button`).forEach
 segHandler('teamSeg', v => { settings.team = v; });
 segHandler('botSeg', v => { settings.bots = +v; });
 segHandler('mapSeg', v => { settings.map = v; });
-segHandler('qualSeg', v => { settings.quality = v; saveSettings(); });
+segHandler('qualSeg', v => {
+  settings.quality = v; saveSettings();
+  quality = QUALITY[v];
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.pixelRatio));
+  setupComposer(); onResize();
+});
 segHandler('switchSeg', v => { send({ t: 'team', team: v }); closePause(); });
 segHandler('botSeg2', v => { send({ t: 'bots', n: +v }); });
 $('play').addEventListener('click', () => {
