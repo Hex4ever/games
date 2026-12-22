@@ -4,34 +4,61 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hex games</title>
+<meta name="description" content="Free browser games, no install. Race in Neon Apex or fight red vs blue in Brothers in Arms.">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@1,700&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#0b0816;--ink:#f6f2ff;--hot:#ff3d7f;--cy:#33e1ff}
+:root{color-scheme:dark;--bg:#0b0816;--ink:#f6f2ff;--hot:#ff3d7f;--cy:#33e1ff;--red:#ff4a3d;--blue:#3d8bff}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 120%,#3a1240,var(--bg) 65%);color:var(--ink);font:17px/1.5 Rajdhani,system-ui,sans-serif;padding:48px 18px}
-main{max-width:960px;margin:0 auto}
-h1{font:700 italic clamp(40px,9vw,64px)/1 'Chakra Petch',sans-serif;margin:0 0 6px}
-p.sub{opacity:.75;margin:0 0 32px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
-a.card{display:block;text-decoration:none;color:inherit;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);transition:transform .15s,border-color .15s}
-a.card:hover,a.card:focus-visible{transform:translateY(-3px);border-color:var(--hot);outline:none}
-.art{height:150px;background:linear-gradient(160deg,#120a22 10%,#2a0f3a 55%,#ff3d7f 140%);position:relative}
-.art::before{content:"";position:absolute;inset:auto 0 0;height:55%;background:repeating-linear-gradient(90deg,transparent 0 46%,rgba(255,255,255,.7) 46% 54%,transparent 54% 100%) center bottom/40px 6px no-repeat,linear-gradient(transparent,#1b1b22 40%)}
-.art::after{content:"";position:absolute;left:0;right:0;top:46%;height:3px;background:linear-gradient(90deg,var(--cy),var(--hot));box-shadow:0 0 16px var(--hot)}
-.txt{padding:14px 16px 18px}
-.txt b{font:700 italic 24px 'Chakra Petch',sans-serif;display:block}
-.txt span{opacity:.75;font-size:15px}
-footer{margin-top:40px;font-size:13px;opacity:.55}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 120%,#3a1240,var(--bg) 65%);color:var(--ink);font:17px/1.5 Rajdhani,system-ui,sans-serif;padding:56px 18px 40px}
+main{max-width:1080px;margin:0 auto}
+header{margin-bottom:36px}
+h1{font:700 italic clamp(44px,9vw,76px)/1 'Chakra Petch',sans-serif;margin:0 0 10px;letter-spacing:-.01em}
+h1 span{background:linear-gradient(90deg,var(--cy),var(--hot));-webkit-background-clip:text;background-clip:text;color:transparent}
+p.sub{opacity:.78;margin:0;font-size:19px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:22px}
+a.card{--accent:var(--hot);display:flex;flex-direction:column;text-decoration:none;color:inherit;border-radius:20px;overflow:hidden;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);transition:transform .18s,border-color .18s,box-shadow .18s}
+a.card.bia{--accent:var(--red)}
+a.card:hover,a.card:focus-visible{transform:translateY(-4px);border-color:var(--accent);box-shadow:0 14px 40px -12px var(--accent);outline:none}
+.art{position:relative;aspect-ratio:16/9;overflow:hidden;background:#140d22}
+.art img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s}
+a.card:hover .art img{transform:scale(1.04)}
+.art::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 55%,rgba(11,8,22,.85))}
+.badge{position:absolute;top:12px;left:12px;z-index:1;font:700 13px Rajdhani,sans-serif;letter-spacing:.12em;text-transform:uppercase;padding:3px 10px;border-radius:99px;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.18)}
+.txt{padding:16px 20px 20px;display:flex;flex-direction:column;gap:8px;flex:1}
+.txt b{font:700 italic 30px/1.1 'Chakra Petch',sans-serif}
+.bia .txt b .r{color:var(--red)}.bia .txt b .b{color:var(--blue)}
+.txt p{margin:0;opacity:.8;font-size:16px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px}
+.tags span{font-size:13px;font-weight:700;letter-spacing:.05em;padding:2px 9px;border-radius:8px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1)}
+.play{margin-top:auto;align-self:flex-start;font:700 italic 18px 'Chakra Petch',sans-serif;letter-spacing:.06em;padding:9px 22px;border-radius:12px;background:var(--accent);color:#fff;box-shadow:0 6px 22px -8px var(--accent)}
+footer{margin-top:44px;font-size:13px;opacity:.55}
+@media (prefers-reduced-motion:reduce){a.card,.art img{transition:none}}
 </style>
 </head>
 <body>
 <main>
-  <h1>Hex games</h1>
-  <p class="sub">Browser games, no install. Pick one and play.</p>
+  <header>
+    <h1>Hex <span>games</span></h1>
+    <p class="sub">Browser games, no install. Pick one and play with your friends.</p>
+  </header>
   <div class="grid">
     <a class="card" href="./neon-apex/">
-      <div class="art"></div>
-      <div class="txt"><b>Neon Apex</b><span>3D street racer with three tracks, nitro, drifting and AI rivals. Keyboard or touch.</span></div>
+      <div class="art"><span class="badge">Racing</span><img src="img/neon-apex.jpg" alt="Neon Apex race through a neon city at night" width="800" height="450"></div>
+      <div class="txt">
+        <b>Neon Apex</b>
+        <p>3D street racer with three tracks, nitro, drifting and AI rivals.</p>
+        <div class="tags"><span>Multiplayer rooms</span><span>5 cars</span><span>Keyboard or touch</span></div>
+        <span class="play">Play</span>
+      </div>
+    </a>
+    <a class="card bia" href="./brothers-in-arms/">
+      <div class="art"><span class="badge">Shooter</span><img src="img/brothers-in-arms.jpg" alt="Brothers in Arms desert map with a rifle in hand" width="800" height="450"></div>
+      <div class="txt">
+        <b>Brothers in Arms <span class="r">Red</span> vs <span class="b">Blue</span></b>
+        <p>First-person team shooter. Ten-minute battles, pick a new gun every respawn, most kills wins.</p>
+        <div class="tags"><span>Multiplayer rooms</span><span>2 maps</span><span>Bots</span><span>Keyboard and mouse</span></div>
+        <span class="play">Play</span>
+      </div>
     </a>
   </div>
   <footer>Asset credits are listed in each game's lobby and in the repository README.</footer>

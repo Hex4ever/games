@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Brothers in Arms</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Black+Ops+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- Loading -->
+<div id="loading" class="screen">
+  <div class="logo"><span class="red">BROTHERS</span> <span class="in">IN</span> <span class="blue">ARMS</span></div>
+  <div class="bar"><div id="loadbar"></div></div>
+  <div class="hint">Building the battlefield...</div>
+</div>
+
+<!-- Main menu -->
+<div id="menu" class="screen hidden">
+  <a id="allGames" class="all-games" href="../" hidden>&larr; All games</a>
+  <div class="menu-inner">
+    <div class="logo big"><span class="red">BROTHERS</span> <span class="in">IN</span> <span class="blue">ARMS</span></div>
+    <div class="tagline">RED vs BLUE · 10 MINUTE BATTLES · MOST KILLS WINS</div>
+    <div class="panel">
+      <label>CALLSIGN<input id="name" maxlength="16" placeholder="Enter your name" /></label>
+      <label>ROOM CODE<input id="room" maxlength="24" placeholder="public" /></label>
+      <div class="row">
+        <div class="lbl">TEAM</div>
+        <div class="seg" id="teamSeg">
+          <button data-v="red" class="t-red">RED</button>
+          <button data-v="auto" class="active">AUTO</button>
+          <button data-v="blue" class="t-blue">BLUE</button>
+        </div>
+      </div>
+      <div class="row">
+        <div class="lbl">BOTS PER TEAM</div>
+        <div class="seg" id="botSeg">
+          <button data-v="0">0</button><button data-v="2">2</button><button data-v="4" class="active">4</button><button data-v="6">6</button>
+        </div>
+      </div>
+      <div class="row">
+        <div class="lbl">STARTING MAP <span style="opacity:.5;font-weight:600">(new rooms)</span></div>
+        <div class="seg" id="mapSeg"><button data-v="dune" class="active">DUNE CITADEL</button><button data-v="harbor">FROSTBITE HARBOR</button></div>
+      </div>
+      <button id="play" class="play">DEPLOY</button>
+      <div class="sub">Share the room code with friends so you all land in the same battle.</div>
+    </div>
+    <div class="menu-foot">
+      <button id="settingsBtn" class="ghost">⚙ SETTINGS</button>
+      <button id="controlsBtn" class="ghost">⌨ CONTROLS</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings -->
+<div id="settings" class="modal hidden">
+  <div class="panel">
+    <h2>SETTINGS</h2>
+    <div class="row"><div class="lbl">GRAPHICS</div>
+      <div class="seg" id="qualSeg"><button data-v="low">LOW</button><button data-v="medium">MEDIUM</button><button data-v="high">HIGH</button></div></div>
+    <label>MOUSE SENSITIVITY <span id="sensV"></span><input type="range" id="sens" min="0.2" max="3" step="0.05" /></label>
+    <label>FIELD OF VIEW <span id="fovV"></span><input type="range" id="fov" min="70" max="110" step="1" /></label>
+    <label>VOLUME <span id="volV"></span><input type="range" id="vol" min="0" max="1" step="0.05" /></label>
+    <button class="play small" id="settingsClose">DONE</button>
+    <div class="sub">Shadows and effects quality fully apply on the next map load.</div>
+  </div>
+</div>
+
+<div id="controls" class="modal hidden">
+  <div class="panel">
+    <h2>CONTROLS</h2>
+    <table class="keys">
+      <tr><td>WASD</td><td>Move</td></tr><tr><td>Mouse</td><td>Aim</td></tr>
+      <tr><td>Left click</td><td>Shoot</td></tr><tr><td>Right click</td><td>Aim down sights / scope</td></tr>
+      <tr><td>Shift</td><td>Sprint</td></tr><tr><td>Space</td><td>Jump</td></tr>
+      <tr><td>C / Ctrl</td><td>Crouch (while sprinting = slide)</td></tr>
+      <tr><td>R</td><td>Reload</td></tr><tr><td>1 / 2 / Wheel / Q</td><td>Switch primary / pistol</td></tr>
+      <tr><td>Tab</td><td>Scoreboard</td></tr><tr><td>T / Enter</td><td>Chat</td></tr>
+      <tr><td>Esc</td><td>Menu / release mouse</td></tr>
+    </table>
+    <button class="play small" id="controlsClose">GOT IT</button>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div class="tscore red"><span id="scoreRed">0</span></div>
+    <div class="timer"><div id="timer">10:00</div><div id="mapName">DUNE CITADEL</div></div>
+    <div class="tscore blue"><span id="scoreBlue">0</span></div>
+  </div>
+  <canvas id="minimap" width="200" height="200"></canvas>
+  <div id="killfeed"></div>
+  <div id="crosshair"><i class="l"></i><i class="r"></i><i class="t"></i><i class="b"></i><i class="dot"></i></div>
+  <div id="hitmarker"></div>
+  <div id="scope" class="hidden"></div>
+  <div id="dmgdirs"></div>
+  <div id="vignette"></div>
+  <div id="center-msg"></div>
+  <div id="streak"></div>
+  <div id="health"><div class="hp-label">HP</div><div class="hp-bar"><div id="hpfill"></div></div><div id="hpnum">100</div></div>
+  <div id="ammo"><div id="wname">VANGUARD AR</div><div><span id="mag">30</span><span class="sep">/</span><span id="magmax">30</span></div><div id="reloadHint">PRESS R TO RELOAD</div></div>
+  <div id="chat"><div id="chatlog"></div><input id="chatinput" class="hidden" maxlength="120" placeholder="Say something..." /></div>
+  <div id="spawnprot" class="hidden">SPAWN PROTECTION</div>
+</div>
+
+<!-- Death / loadout picker -->
+<div id="loadout" class="modal hidden">
+  <div class="loadout-inner">
+    <div id="deathInfo"></div>
+    <h2>CHOOSE YOUR WEAPON</h2>
+    <div id="guns"></div>
+    <div class="spawnrow">
+      <div id="respawnTimer"></div>
+      <button id="deployBtn" class="play">DEPLOY</button>
+    </div>
+    <div class="sub">Pistol is always equipped as your sidearm. Press 1–5 to pick, Space to deploy.</div>
+  </div>
+</div>
+
+<div id="scoreboard" class="hidden"></div>
+<div id="endscreen" class="modal hidden"></div>
+<div id="pause" class="modal hidden">
+  <div class="panel">
+    <h2>PAUSED</h2>
+    <div class="sub" id="roomInfo" style="margin:0 0 14px;font-size:15px;opacity:.85"></div>
+    <button class="play small" id="resumeBtn">RESUME</button>
+    <div class="row" style="margin-top:14px"><div class="lbl">SWITCH TEAM</div>
+      <div class="seg" id="switchSeg"><button data-v="red" class="t-red">RED</button><button data-v="blue" class="t-blue">BLUE</button></div></div>
+    <div class="row"><div class="lbl">BOTS PER TEAM</div>
+      <div class="seg" id="botSeg2"><button data-v="0">0</button><button data-v="2">2</button><button data-v="4">4</button><button data-v="6">6</button></div></div>
+    <div class="menu-foot"><button class="ghost" id="pSettings">⚙ SETTINGS</button><button class="ghost" id="pControls">⌨ CONTROLS</button><button class="ghost" id="leaveBtn">⏏ LEAVE</button></div>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+<script>if (/\/brothers-in-arms\/?/.test(location.pathname)) document.getElementById('allGames').hidden = false;</script>
+</body>
+</html>
