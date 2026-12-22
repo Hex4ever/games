@@ -10,7 +10,7 @@ export const PROP_SIZE = {
 };
 
 function makeBuilder() {
-  const M = { solids: [], props: [], ramps: [], deco: [] };
+  const M = { solids: [], props: [], ramps: [], deco: [], buildings: [] };
   const box = (x, y, z, w, h, d, m) => { M.solids.push({ p: [x, y + h / 2, z], s: [w, h, d], m }); };
   // wall along X from x0..x1 at z, with openings [{c, w, y0, y1}]
   const wallX = (x0, x1, z, h, t, m, open = [], y = 0) => {
@@ -43,6 +43,8 @@ function makeBuilder() {
   const building = (cx, cz, w, d, h, m, op = {}, opts = {}) => {
     const t = 0.4;
     const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
+    // for client-side trim (frames, beams); has no effect on collisions
+    M.buildings.push({ x: cx, z: cz, w, d, h, m, op });
     const sh = (arr, base) => (arr || []).map(o => ({ ...o, c: o.c + base }));
     wallX(x0, x1, z0 + t / 2, h, t, m, sh(op.n, cx));
     wallX(x0, x1, z1 - t / 2, h, t, m, sh(op.s, cx));
