@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 
 import { MAPS } from '../../shared/maps.js';
@@ -104,7 +105,8 @@ function renderGunThumbnails() {
   const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   r.setSize(320, 140); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.1; r.outputColorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Scene();
-  s.add(new THREE.HemisphereLight(0xffffff, 0x333333, 2.2));
+  const pm = new THREE.PMREMGenerator(r); s.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  s.add(new THREE.HemisphereLight(0xffffff, 0x333333, 1.2));
   const d = new THREE.DirectionalLight(0xffffff, 3); d.position.set(1, 2, 2); s.add(d);
   const cam = new THREE.PerspectiveCamera(30, 320 / 140, 0.01, 20);
   const out = {};
@@ -121,7 +123,7 @@ function renderGunThumbnails() {
     out[id] = r.domElement.toDataURL();
     s.remove(holder);
   }
-  r.dispose();
+  s.environment.dispose(); pm.dispose(); r.dispose();
   return out;
 }
 
@@ -133,6 +135,7 @@ function loadMap(id) {
   G.world = buildWorld(G.map, renderer, quality);
   scene.add(G.world.group);
   scene.fog = G.world.fog;
+  scene.environment = weapons.scene.environment = G.world.envMap; scene.environmentIntensity = G.world.envIntensity;
   renderer.toneMappingExposure = G.world.exposure;
   G.octree = new Octree().fromGraphNode(G.world.collider);
   G.minimap = buildMinimapBase(G.map);
@@ -677,7 +680,7 @@ function loop() {
   // ---- remotes
   const renderTime = now - 110;
   for (const r of G.remotes.values()) {
-    r.update(dt, renderTime);
+    r.update(dt, renderTime, camera);
     if (r.alive && r.speed > 3.5) {
       const d = r.pos.distanceTo(camera.position);
       if (d < 28 && now - r.lastStep > 340) { r.lastStep = now; sfx.playStep(r.pos.clone(), G.map.theme === 'snow', 0.18); }
@@ -728,4 +731,4 @@ function render() {
 }
 
 // expose for debugging / automated tests
-window.__bia = { G, player, weapons, camera, renderer, scene, loadMap, THREE };
+window.__bia = { RemotePlayer, render, G, player, weapons, camera, renderer, scene, loadMap, THREE };

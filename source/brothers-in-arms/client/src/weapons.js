@@ -1,17 +1,19 @@
 import * as THREE from 'three';
 import { WEAPONS } from '../../shared/weapons.js';
-import { makeGun } from './assets.js';
+import { makeGun, makeArms, GUN_POINTS } from './assets.js';
+import { Hands } from './soldier.js';
 import { playGun, playClick } from './audio.js';
 
-// per-gun viewmodel layout (three.js coords, gun local space)
-const VM = {
-  pistol: { muzzle: [0, 0.075, -0.17], sightY: 0.106, adsZ: -0.42, left: [-0.01, -0.03, 0.0], hip: [0.2, -0.21, -0.5] },
-  rifle: { muzzle: [0, 0.07, -0.78], sightY: 0.135, adsZ: -0.3, left: [0, 0.02, -0.36], hip: [0.22, -0.24, -0.5] },
-  smg: { muzzle: [0, 0.07, -0.47], sightY: 0.135, adsZ: -0.32, left: [0, 0.0, -0.2], hip: [0.21, -0.23, -0.48] },
-  shotgun: { muzzle: [0, 0.08, -0.71], sightY: 0.106, adsZ: -0.3, left: [0, 0.03, -0.33], hip: [0.22, -0.24, -0.48] },
-  sniper: { muzzle: [0, 0.065, -1.1], sightY: 0.14, adsZ: -0.25, left: [0, 0.01, -0.4], hip: [0.22, -0.24, -0.45] },
-  lmg: { muzzle: [0, 0.07, -0.96], sightY: 0.155, adsZ: -0.3, left: [-0.02, 0.02, -0.38], hip: [0.23, -0.25, -0.46] },
+// per-gun viewmodel layout (three.js coords); muzzle, sights and hand positions come from GUN_POINTS
+const HOLD = {
+  pistol: { adsZ: -0.42, hip: [0.2, -0.21, -0.5] },
+  rifle: { adsZ: -0.32, hip: [0.2, -0.22, -0.42] },
+  smg: { adsZ: -0.32, hip: [0.2, -0.22, -0.42] },
+  shotgun: { adsZ: -0.32, hip: [0.21, -0.2, -0.46] },
+  sniper: { adsZ: -0.32, hip: [0.21, -0.22, -0.42] },
+  lmg: { adsZ: -0.34, hip: [0.22, -0.24, -0.42] },
 };
+const VM = Object.fromEntries(Object.entries(HOLD).map(([id, h]) => [id, { ...h, ...GUN_POINTS[id] }]));
 
 export class WeaponSystem {
   constructor() {
@@ -49,31 +51,31 @@ export class WeaponSystem {
     return sp;
   }
 
-  buildArms(gunId, team) {
-    const grp = new THREE.Group();
-    const sleeve = new THREE.MeshStandardMaterial({ color: team === 'red' ? 0x6e1f1a : 0x1d3c78, roughness: 0.85 });
-    const glove = new THREE.MeshStandardMaterial({ color: 0x1c1c1c, roughness: 0.7 });
-    const mk = (pos, ry) => {
-      const a = new THREE.Group(); a.position.set(...pos); a.rotation.set(0.75, ry, 0, 'YXZ');
-      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.09), glove); hand.position.z = 0.02;
-      const fore = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.07, 0.34), sleeve); fore.position.z = 0.24;
-      const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.085, 0.04), glove); cuff.position.z = 0.07;
-      a.add(hand, fore, cuff); return a;
-    };
-    grp.add(mk([0.0, -0.06, 0.04], 0.25));
-    grp.add(mk(VM[gunId].left, -0.55));
-    return grp;
+  // First-person arms: the soldier's own arms, with the shoulders parked just out of view
+  buildArms(team) {
+    if (this.arms) this.holder.remove(this.arms);
+    this.arms = makeArms(team); this.arms.rotation.y = Math.PI;
+    this.holder.add(this.arms); this.hands = new Hands(this.arms);
+  }
+  poseArms(gun, id) {
+    const at = (x, y, z) => gun.localToWorld(new THREE.Vector3(x, y, z)), { grip, left } = GUN_POINTS[id];
+    const park = (bone, p) => { bone.position.copy(bone.parent.worldToLocal(p)); bone.updateWorldMatrix(false, true); };
+    gun.updateWorldMatrix(true, true); this.arms.updateWorldMatrix(true, true);
+    park(this.hands.R.upper, at(grip[0] + 0.15, grip[1] - 0.2, grip[2] + 0.37));
+    park(this.hands.L.upper, at(left[0] - 0.2, left[1] - 0.24, left[2] + 0.36));
+    this.hands.hold(gun, id, new THREE.Vector3(0.7, -1, 0.2), new THREE.Vector3(-0.8, -0.9, 0.2));
   }
 
   setLoadout(primary, team) {
-    this.primary = primary; this.team = team;
+    this.primary = primary;
+    if (!this.arms || team !== this.team) this.buildArms(team);
+    this.team = team;
     for (const id of [primary, 'pistol']) {
       if (this.guns[id]) { this.holder.remove(this.guns[id]); }
       const g = new THREE.Group();
       const model = makeGun(id);
       model.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
       g.add(model);
-      g.add(this.buildArms(id, team));
       g.visible = false;
       this.holder.add(g);
       this.guns[id] = g;
@@ -175,7 +177,8 @@ export class WeaponSystem {
     if (player.slideT > 0) rz += 0.25;
     g.position.copy(pos);
     g.rotation.set(rx, ry + this.swayX * 2, rz + this.swayX * 3);
-    g.visible = !scoped;
+    g.visible = this.arms.visible = !scoped;
+    if (!scoped) this.poseArms(g, this.current);
   }
 
   resize(aspect) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix(); }

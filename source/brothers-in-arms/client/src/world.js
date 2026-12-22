@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { worldMaterial, getTexture, TEX_SCALE } from './textures.js';
+import { worldMaterial, surfaceMaterial, TEX_SCALE } from './textures.js';
 import { assets } from './assets.js';
 
 // Box geometry with UVs scaled to world metres so textures tile evenly
@@ -21,14 +21,130 @@ const THEMES = {
   desert: {
     sun: { elev: 32, azim: 210 }, turbidity: 6, rayleigh: 1.4, mie: 0.0025, mieG: 0.72,
     fog: 0xe3c49a, fogDensity: 0.003, hemiSky: 0xffe6c4, hemiGround: 0xb08454, hemiI: 0.9, sunColor: 0xfff0d8, sunI: 3.2,
-    ground: 'sand', exposure: 0.62, skyGain: 0.55,
+    ground: 'sand', env: 0.8, exposure: 0.62, skyGain: 0.55,
   },
   snow: {
     sun: { elev: 14, azim: 150 }, turbidity: 10, rayleigh: 2.2, mie: 0.004, mieG: 0.78,
     fog: 0xb9c8da, fogDensity: 0.0075, hemiSky: 0xcfe0ff, hemiGround: 0x8090a8, hemiI: 1.15, sunColor: 0xffd9b0, sunI: 2.4,
-    ground: 'snow', exposure: 0.55, skyGain: 0.4,
+    ground: 'snow', env: 0.75, exposure: 0.55, skyGain: 0.4,
   },
 };
+
+// ---------------- building trim ----------------
+// Frames around openings, roof beams on the desert houses, plinths and gutters on the warehouse.
+// Purely visual: frames stand 4 cm proud of the wall, everything bigger is above head height or at ankle height.
+function addTrim(map, group) {
+  const parts = {};
+  const add = (g, m) => (parts[m] ||= []).push(g.index ? g.toNonIndexed() : g);
+  const T = 0.4;
+  for (const b of map.buildings) {
+    const desert = map.theme === 'desert', mat = desert ? 'wood' : 'metal';
+    const sides = [['n', 0, -b.d / 2, 0], ['s', 0, b.d / 2, 0], ['w', -b.w / 2, 0, 1], ['e', b.w / 2, 0, 1]];
+    for (const [side, ox, oz, alongZ] of sides) {
+      const inward = side === 'n' || side === 'w' ? 1 : -1;
+      const slab = (c, y, len, h, thick, out) => { // len along the wall, centred on the wall thickness
+        const g = alongZ ? worldBox(thick + out * 2, h, len, 2) : worldBox(len, h, thick + out * 2, 2), n = inward * T / 2;
+        g.translate(b.x + ox + (alongZ ? n : c), y, b.z + oz + (alongZ ? c : n)); return g;
+      };
+      for (const o of b.op[side] || []) {
+        const f = desert ? 0.12 : 0.18;
+        add(slab(o.c, o.y1 - f / 2 + 0.01, o.w + 0.36, f, T, 0.04), mat);
+        for (const s of [-1, 1]) add(slab(o.c + s * (o.w / 2 - 0.03), (o.y0 + o.y1) / 2, 0.08, o.y1 - o.y0, T, 0.03), mat);
+        if (o.y0 > 0) { add(slab(o.c, o.y0 + 0.02, o.w + 0.24, 0.07, T, 0.07), mat); add(slab(o.c, (o.y0 + o.y1) / 2, 0.05, o.y1 - o.y0, 0.05, 0), mat); }
+      }
+      const L = (alongZ ? b.d : b.w), out = -inward;
+      if (desert && b.h > 4) {
+        for (let i = 0, n = Math.round(L / 1.35); i < n; i++) { // roof beams poking through the wall
+          const g = new THREE.CylinderGeometry(0.085, 0.095, 0.5, 9), c = (i + 0.5) / n * L - L / 2;
+          if (alongZ) g.rotateZ(Math.PI / 2); else g.rotateX(Math.PI / 2);
+          g.translate(b.x + ox + (alongZ ? out * 0.22 : c), b.h - 0.4, b.z + oz + (alongZ ? c : out * 0.22)); add(g, 'wood');
+        }
+      } else if (!desert && b.h > 5) {
+        const g = slab(0, b.h - 0.14, L + 0.3, 0.2, T, 0.14); add(g, 'metal');
+        const doors = (b.op[side] || []).filter(o => !o.y0).sort((p, q) => p.c - q.c); let cur = -L / 2; // concrete plinth between doors
+        for (const o of [...doors, { c: L / 2, w: 0 }]) { const e = o.c - o.w / 2; if (e - cur > 0.2) add(slab((cur + e) / 2, 0.22, e - cur, 0.44, T, 0.04), 'concrete'); cur = o.c + o.w / 2; }
+        for (let i = 0; i <= 5; i++) { const c = i / 5 * (L - 0.5) - L / 2 + 0.25; if (doors.some(o => Math.abs(o.c - c) < o.w / 2 + 0.25)) continue; add(slab(c, b.h / 2, 0.36, b.h - 0.2, T, 0.05), 'brick'); }
+      }
+    }
+  }
+  for (const [m, geos] of Object.entries(parts)) {
+    const mesh = new THREE.Mesh(mergeGeometries(geos), worldMaterial(m)); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh);
+  }
+}
+
+// Loose stones along walls and in the open; too small to need collisions
+function addScatter(map, group) {
+  const [HX, HZ] = map.half, part = assets.propParts.rock[0], N = map.theme === 'desert' ? 420 : 160;
+  const solids = map.solids.filter(s => s.p[1] - s.s[1] / 2 < 0.3), im = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), part.material, N), o = new THREE.Object3D();
+  let n = 0;
+  for (let i = 0; n < N && i < N * 6; i++) {
+    const x = (hash2(i, 1, 90) * 2 - 1) * (HX - 1.5), z = (hash2(i, 2, 90) * 2 - 1) * (HZ - 1.5);
+    let d = Infinity;
+    for (const s of solids) d = Math.min(d, Math.hypot(Math.max(0, Math.abs(x - s.p[0]) - s.s[0] / 2), Math.max(0, Math.abs(z - s.p[2]) - s.s[2] / 2)));
+    if (d < 0.12 || (d > 2.5 && hash2(i, 3, 90) > 0.3) || Math.hypot(x, z) < 15 || (map.theme === 'snow' && Math.abs(Math.abs(z) - 20) < 4.4)) continue;
+    const s = 0.04 + Math.pow(hash2(i, 4, 90), 3) * 0.16;
+    o.position.set(x, -s * 0.15, z); o.rotation.set(hash2(i, 5, 90) * 0.6, hash2(i, 6, 90) * 6.3, 0); o.scale.set(s, s * (0.7 + hash2(i, 7, 90) * 0.6), s * (0.6 + hash2(i, 8, 90) * 0.5)); o.updateMatrix(); im.setMatrixAt(n++, o.matrix);
+  }
+  im.count = n; im.receiveShadow = true; group.add(im);
+}
+
+// ---------------- backdrop terrain ----------------
+// Seeded value noise, so every player sees the same horizon.
+function hash2(x, y, seed) {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed | 0, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function noise2(x, y, seed) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash2(xi, yi, seed), b = hash2(xi + 1, yi, seed), c = hash2(xi, yi + 1, seed), d = hash2(xi + 1, yi + 1, seed);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+function fbm(x, y, seed, oct = 5) {
+  let sum = 0, amp = 0.5, norm = 0;
+  for (let i = 0; i < oct; i++) { sum += amp * noise2(x, y, seed + i); norm += amp; x *= 2.03; y *= 2.03; amp *= 0.5; }
+  return sum / norm;
+}
+// Sharp crests: folds the noise so its midline becomes a ridge
+function ridged(x, y, seed, oct = 6) {
+  let sum = 0, amp = 0.5, norm = 0, prev = 1;
+  for (let i = 0; i < oct; i++) {
+    let n = 1 - Math.abs(noise2(x, y, seed + i) * 2 - 1); n *= n;
+    sum += n * amp * prev; norm += amp; prev = n; x *= 2.07; y *= 2.07; amp *= 0.5;
+  }
+  return sum / norm;
+}
+
+// A ring of terrain around the map. height(x, z, r) gives metres, shade(color, x, z, y, slope) paints each vertex.
+// haze scales the scene fog, which is tuned for the play area and would hide anything this far away.
+function terrainRing(r0, r1, radial, around, height, shade, haze = 1) {
+  const pos = new Float32Array((radial + 1) * (around + 1) * 3), idx = [];
+  for (let i = 0, k = 0; i <= radial; i++) {
+    const r = r0 + (r1 - r0) * Math.pow(i / radial, 1.3);
+    for (let j = 0; j <= around; j++, k += 3) {
+      const a = (j % around) / around * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      pos[k] = x; pos[k + 1] = height(x, z, r); pos[k + 2] = z;
+      if (i < radial && j < around) {
+        const p = i * (around + 1) + j, q = p + around + 1;
+        idx.push(p, p + 1, q, q, p + 1, q + 1);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  const n = g.attributes.normal, col = new Float32Array(pos.length), c = new THREE.Color();
+  for (let i = 0; i < n.count; i++) {
+    shade(c, pos[i * 3], pos[i * 3 + 2], pos[i * 3 + 1], 1 - n.getY(i));
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+  mat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>\n vFogDepth *= ${haze.toFixed(2)};`); };
+  mat.customProgramCacheKey = () => 'terrainRing' + haze;
+  return new THREE.Mesh(g, mat);
+}
 
 export function buildWorld(map, renderer, quality) {
   const T = THEMES[map.theme];
@@ -43,7 +159,7 @@ export function buildWorld(map, renderer, quality) {
   u.rayleigh.value = T.rayleigh; u.mieCoefficient.value = T.mie * T.turbidity / 2; u.mieDirectionalG.value = T.mieG;
   if (u.showSunDisc) u.showSunDisc.value = 0; // the HDR sun disc blows out the bloom pass
   // the physical sky is far brighter than anything else; scale it so bloom only catches lights and muzzle flashes
-  sky.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb *= ' + T.skyGain.toFixed(2) + ';\n#include <tonemapping_fragment>'); };
+  sky.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = min(gl_FragColor.rgb * ' + T.skyGain.toFixed(2) + ', vec3(3.5)); // stays under the bloom threshold\n#include <tonemapping_fragment>'); };
   const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - T.sun.elev), THREE.MathUtils.degToRad(T.sun.azim));
   u.sunPosition.value.copy(sunDir);
   group.add(sky);
@@ -79,21 +195,22 @@ export function buildWorld(map, renderer, quality) {
   group.add(sun, sun.target);
 
   // ---------------- ground ----------------
-  const groundTex = getTexture(T.ground).clone(); groundTex.needsUpdate = true;
-  groundTex.repeat.set(600 / TEX_SCALE[T.ground], 600 / TEX_SCALE[T.ground]);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.95, bumpMap: groundTex, bumpScale: 0.4 }));
+  const tiles = (w, h, m) => [w / TEX_SCALE[m], h / TEX_SCALE[m]];
+  // the harbor's ground stops at the quay (north) so the sea shows beyond it
+  const north = map.theme === 'snow' ? HZ + 1 : 300, depth = 300 + north;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, depth), surfaceMaterial(T.ground, { repeat: tiles(600, depth, T.ground), macro: true }));
+  ground.position.z = 300 - depth / 2;
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
   group.add(ground);
   const gcol = new THREE.Mesh(new THREE.BoxGeometry(400, 2, 400)); gcol.position.y = -1; collider.add(gcol);
 
   // roads / paths for visual interest
   if (map.theme === 'snow') {
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(HX * 2, 8), new THREE.MeshStandardMaterial({ map: (() => { const t = getTexture('asphalt').clone(); t.needsUpdate = true; t.repeat.set(HX * 2 / 6, 8 / 6); return t; })(), roughness: 0.7 }));
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(HX * 2, 8), surfaceMaterial('asphalt', { repeat: tiles(HX * 2, 8, 'asphalt') }));
     road.rotation.x = -Math.PI / 2; road.position.set(0, 0.02, 20); road.receiveShadow = true; group.add(road);
     const road2 = road.clone(); road2.position.z = -20; group.add(road2);
   } else {
-    const t = getTexture('sandstone').clone(); t.needsUpdate = true; t.repeat.set(30 / 3, 30 / 3);
-    const plaza = new THREE.Mesh(new THREE.CircleGeometry(15, 48), new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }));
+    const plaza = new THREE.Mesh(new THREE.CircleGeometry(15, 48), surfaceMaterial('sandstone2', { repeat: tiles(30, 30, 'sandstone2') }));
     plaza.rotation.x = -Math.PI / 2; plaza.position.y = 0.02; plaza.receiveShadow = true; group.add(plaza);
   }
 
@@ -133,6 +250,9 @@ export function buildWorld(map, renderer, quality) {
     mesh.castShadow = true; mesh.receiveShadow = true;
     group.add(mesh);
   }
+
+  addTrim(map, group);
+  addScatter(map, group);
 
   // ---------------- props (instanced) ----------------
   const byModel = {};
@@ -254,29 +374,37 @@ export function buildWorld(map, renderer, quality) {
       pos.setZ(i, h - 0.05);
     }
     g.computeVertexNormals();
-    const t = getTexture('sand').clone(); t.needsUpdate = true; t.repeat.set(900 / 10, 900 / 10);
-    const dunes = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, roughness: 1 }));
+    const dunes = new THREE.Mesh(g, surfaceMaterial('sand', { repeat: tiles(900, 900, 'sand'), macro: true }));
     dunes.rotation.x = -Math.PI / 2; dunes.receiveShadow = true; group.add(dunes);
-    // mesas
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0xa9643a, roughness: 1, flatShading: true });
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2 + Math.random() * 0.2, r = 260 + Math.random() * 120;
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(20 + Math.random() * 30, 35 + Math.random() * 40, 40 + Math.random() * 50, 7), rockMat);
-      m.position.set(Math.cos(a) * r, 15, Math.sin(a) * r); group.add(m);
-    }
+    // mesas: noise pushed through a steep step gives flat tops, cliffs and scree slopes
+    const strata = [new THREE.Color(0xb8713f), new THREE.Color(0x9a5530), new THREE.Color(0xcb8d58)];
+    const sandCol = new THREE.Color(0xcfa56c);
+    const mesaMask = (x, z) => fbm(x * 0.0065 + 9, z * 0.0065 + 4, 21, 4) + (fbm(x * 0.04, z * 0.04, 33, 3) - 0.5) * 0.09;
+    group.add(terrainRing(185, 520, 90, 420, (x, z, r) => {
+      const m = mesaMask(x, z), rise = THREE.MathUtils.smoothstep(r, 190, 250);
+      const cliff = THREE.MathUtils.smoothstep(m, 0.53, 0.57), scree = THREE.MathUtils.smoothstep(m, 0.42, 0.55);
+      return -14 + rise * (14 + scree * 16 + cliff * (38 + 26 * noise2(x * 0.004, z * 0.004, 5)) + fbm(x * 0.05, z * 0.05, 8, 4) * 7);
+    }, (c, x, z, y, slope) => {
+      const band = (y * 0.16 + fbm(x * 0.03, z * 0.03, 12, 3) * 2.2);
+      const i = Math.floor(band), f = THREE.MathUtils.smoothstep(band - i, 0.35, 0.65);
+      c.copy(strata[((i % 3) + 3) % 3]).lerp(strata[(((i + 1) % 3) + 3) % 3], f);
+      c.lerp(sandCol, 1 - THREE.MathUtils.smoothstep(slope, 0.08, 0.3));
+      c.multiplyScalar(0.85 + 0.3 * noise2(x * 0.2, z * 0.2, 3));
+    }));
   } else {
-    const snowMat = new THREE.MeshStandardMaterial({ color: 0xf2f6ff, roughness: 0.8, flatShading: true });
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x55606e, roughness: 1, flatShading: true });
-    for (let i = 0; i < 22; i++) {
-      const a = (i / 22) * Math.PI * 2, r = 280 + Math.random() * 100;
-      if (Math.sin(a) < -0.3) continue; // sea side (north) stays open
-      const h = 80 + Math.random() * 90;
-      const base = new THREE.Mesh(new THREE.ConeGeometry(60 + Math.random() * 40, h, 6), rockMat);
-      base.position.set(Math.cos(a) * r, h / 2 - 5, Math.sin(a) * r);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(30, h * 0.45, 6), snowMat);
-      cap.position.copy(base.position).y += h * 0.3;
-      group.add(base, cap);
-    }
+    // mountain range; it sinks below the water on the sea side (north, -z) so the harbor stays open
+    const snowCol = new THREE.Color(0xeef4ff), rockA = new THREE.Color(0x4b5563), rockB = new THREE.Color(0x6d7480);
+    group.add(terrainRing(120, 560, 110, 460, (x, z, r) => {
+      const land = THREE.MathUtils.smoothstep(z / r, -0.42, -0.08), rise = THREE.MathUtils.smoothstep(r, 135, 380);
+      const peaks = ridged(x * 0.0062 + 3, z * 0.0062 + 7, 41);
+      const h = rise * (18 + peaks * 175) + fbm(x * 0.02, z * 0.02, 17, 4) * 9 * THREE.MathUtils.smoothstep(r, 122, 170);
+      return THREE.MathUtils.lerp(-14, h - 0.4, land);
+    }, (c, x, z, y, slope) => {
+      const n = fbm(x * 0.05, z * 0.05, 52, 4);
+      c.copy(rockA).lerp(rockB, n);
+      const cover = THREE.MathUtils.smoothstep(0.46 + (n - 0.5) * 0.35 - slope + Math.min(0.12, y * 0.0008), 0, 0.1);
+      c.lerp(snowCol, cover);
+    }, 0.38));
     // falling snow
     const N = quality.particles ? 5000 : 1500;
     const geo = new THREE.BufferGeometry();
@@ -312,12 +440,9 @@ export function buildWorld(map, renderer, quality) {
     updaters.push((t, dt) => { dust.position.x = Math.sin(t * 0.1) * 3; dust.position.y = Math.sin(t * 0.3) * 0.5; });
   }
 
-  // apply env map to all standard materials for nicer shading
-  group.traverse(o => { if (o.material && o.material.isMeshStandardMaterial) { o.material.envMap = envMap; if (!o.material.userData.env) o.material.envMapIntensity = 0.35; } });
-
   collider.updateMatrixWorld(true);
   return {
-    group, collider, fog, sun, envMap, exposure: T.exposure,
+    group, collider, fog, sun, envMap, envIntensity: T.env, exposure: T.exposure,
     update(t, dt, cam) {
       for (const f of updaters) f(t, dt, cam);
       if (cam && quality.shadows) {
