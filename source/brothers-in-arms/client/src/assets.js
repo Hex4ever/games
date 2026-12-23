@@ -16,12 +16,12 @@ export const assets = { models: {}, propParts: {}, clips: {} };
 // left..leftMin is the stretch of handguard the support hand may slide along; butt is grip to shoulder.
 // eject is where brass leaves the gun; reload is how the moving parts travel (see weapons.js).
 export const GUN_POINTS = {
-  pistol: { muzzle: [0, 0.047, -0.176], sightY: 0.069, grip: [0, -0.012, 0.012], left: [0, -0.02, 0.012], eject: [0.012, 0.05, -0.03] },
+  pistol: { muzzle: [0, 0.047, -0.176], sightY: 0.069, grip: [0, -0.04, 0.016], left: [0, -0.042, 0.016], eject: [0.012, 0.05, -0.03] },
   rifle: { muzzle: [0, 0.052, -0.555], sightY: 0.14, grip: [0, -0.03, 0.012], left: [0, 0.028, -0.3], leftMin: -0.2, butt: 0.27, eject: [0.024, 0.05, -0.06] },
-  smg: { muzzle: [0, 0.009, -0.718], sightY: 0.13, grip: [0, -0.03, 0.012], left: [0, -0.06, -0.4], leftMin: -0.4, butt: 0.28, vertical: true, eject: [0.03, 0.03, -0.22] },
-  shotgun: { muzzle: [0, 0.052, -0.74], sightY: 0.09, grip: [0, -0.005, 0.02], left: [0, 0.012, -0.42], leftMin: -0.34, butt: 0.28, eject: [0.024, 0.04, -0.12] },
-  sniper: { muzzle: [0, 0.058, -0.965], sightY: 0.128, grip: [0, 0.0, 0.03], left: [0, 0.015, -0.36], leftMin: -0.24, butt: 0.27, eject: [0.02, 0.055, -0.12] },
-  lmg: { muzzle: [0, 0.084, -0.765], sightY: 0.1852, grip: [0, -0.02, 0.012], left: [0, 0.052, -0.29], leftMin: -0.21, butt: 0.27, eject: [0.02, 0.075, -0.08] },
+  smg: { muzzle: [0, 0.009, -0.718], sightY: 0.13, grip: [0, -0.02, -0.012], left: [0, -0.06, -0.4], leftMin: -0.4, butt: 0.28, vertical: true, eject: [0.03, 0.03, -0.22] },
+  shotgun: { muzzle: [0, 0.052, -0.74], sightY: 0.09, grip: [0, -0.036, 0.012], left: [0, 0.012, -0.42], leftMin: -0.34, butt: 0.28, eject: [0.024, 0.04, -0.12] },
+  sniper: { muzzle: [0, 0.058, -0.965], sightY: 0.128, grip: [0, -0.022, 0.022], left: [0, 0.015, -0.36], leftMin: -0.24, butt: 0.27, eject: [0.02, 0.055, -0.12] },
+  lmg: { muzzle: [0, 0.084, -0.765], sightY: 0.1852, grip: [0, 0.006, -0.004], left: [0, 0.052, -0.29], leftMin: -0.21, butt: 0.27, eject: [0.02, 0.075, -0.08] },
 };
 const CONTAINER_COLORS = { container_red: 0x9c2f22, container_blue: 0x24528f, container_green: 0x2f6b46, container_orange: 0xc4682a };
 

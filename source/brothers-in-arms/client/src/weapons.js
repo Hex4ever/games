@@ -64,9 +64,9 @@ export class WeaponSystem {
     const at = (x, y, z) => gun.localToWorld(new THREE.Vector3(x, y, z)), { grip, left } = GUN_POINTS[id];
     const park = (bone, p) => { bone.position.copy(bone.parent.worldToLocal(p)); bone.updateWorldMatrix(false, true); };
     gun.updateWorldMatrix(true, true); this.arms.updateWorldMatrix(true, true);
-    const low = id === 'pistol' ? 0.3 : 0, wide = id === 'shotgun' ? 0.14 : 0; // forearms rise towards a pistol, and clear the shotgun's stock
+    const low = id === 'pistol' ? 0.13 : 0, wide = id === 'shotgun' ? 0.14 : 0; // forearms rise towards a pistol, and clear the shotgun's stock
     park(this.hands.R.upper, at(grip[0] + 0.15 + wide * 1.8, grip[1] - 0.2 - low - wide * 0.4, grip[2] + 0.37));
-    park(this.hands.L.upper, at(left[0] - 0.2, left[1] - 0.24 - low, left[2] + 0.36));
+    park(this.hands.L.upper, at(left[0] - 0.2, left[1] - 0.24 - low, left[2] + (id === 'pistol' ? 0.36 : 0.43)));
     this.hands.hold(gun, id, new THREE.Vector3(0.7 + wide * 7, -1 + wide * 5, 0.2), new THREE.Vector3(-0.8, -0.9, 0.2), leftAt, rightAt);
   }
 

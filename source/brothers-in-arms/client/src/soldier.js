@@ -34,7 +34,7 @@ export function solveLimb(upper, lower, tip, target, pole) {
 // right fingers along -x, left along +x, thumbs along +z.
 // basis(x, y, z) says where those axes point in gun space (gun: -z muzzle, +y up, +x right).
 const basis = (x, y, z) => Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V().set(...x), V().set(...y), V().set(...z)));
-const RIGHT = basis([0, 0, 1], [1, 0, 0], [0, 1, 0]).premultiply(Q().setFromAxisAngle(V().set(1, 0, 0), -0.32)); // raked like the pistol grip
+const RIGHT = basis([0, 0, 1], [1, 0, 0], [0, 1, 0]).premultiply(Q().setFromAxisAngle(V().set(1, 0, 0), -0.22)); // raked like the pistol grip
 const LEFT_UNDER = (() => { // palm up under the handguard, fingers wrapping to the far side
   const f = V().set(0.74, 0.18, -0.65).normalize(), down = V().set(0.12, -1, 0).addScaledVector(f, -V().set(0.12, -1, 0).dot(f)).normalize();
   return Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(f, down, V().crossVectors(f, down)));
@@ -42,7 +42,7 @@ const LEFT_UNDER = (() => { // palm up under the handguard, fingers wrapping to 
 const LEFT_PISTOL = basis([0, 0, -1], [-1, 0, 0], [0, 1, 0]);
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
 // how far each knuckle closes, in radians: around a pistol grip, and around a handguard
-const CURL = { R: [0.95, 1.15, 0.6], L: [0.75, 0.95, 0.55] }, TRIGGER = [0.35, 0.75, 0.45];
+const CURL = { R: [0.95, 1.15, 0.6], L: [1.05, 0.3, 0.15] }, TRIGGER = [-0.6, 0.35, 0.3];
 
 export class Hands {
   constructor(model) {
@@ -62,7 +62,7 @@ export class Hands {
       const close = V().crossVectors(back, f).normalize(); // turning about this takes the fingertips towards the palm
       if (close.clone().cross(f).dot(back) > 0) close.negate();
       for (const n of FINGERS) for (let i = 0; i < 3; i++) bend(`${n}${i + 1}${S}`, close, (n === 'Index' && S === 'R' ? TRIGGER : CURL[S])[i]);
-      bend('Thumb1' + S, f, side * (S === 'R' ? 0.5 : 0.2)); bend('Thumb2' + S, close, 0.35); bend('Thumb3' + S, close, 0.45);
+      bend('Thumb1' + S, f, side * (S === 'R' ? 0.5 : 0.2)); bend('Thumb2' + S, close, S === 'R' ? 0.6 : 0.35); bend('Thumb3' + S, close, 0.45);
       return { upper: bone('UpperArm' + S), lower: bone('LowerArm' + S), wrist: bone('Wrist' + S), bind: frame.invert().multiply(w.q) };
     };
     this.R = arm('R', 1); this.L = arm('L', -1);
@@ -74,11 +74,11 @@ export class Hands {
   hold(gun, id, poleR, poleL, leftAt = null, rightBy = null) {
     const g = GUN_POINTS[id], q = gun.getWorldQuaternion(Q()), at = (p) => gun.localToWorld(V().set(...p));
     for (const [b, c] of this.curl) b.quaternion.copy(c);
-    const b = rightBy || _zero, wr = at([g.grip[0] + 0.022 + b.x, g.grip[1] - 0.006 + b.y, g.grip[2] + 0.092 + b.z]);
+    const b = rightBy || _zero, wr = at([g.grip[0] + 0.022 + b.x, g.grip[1] + 0.01 + b.y, g.grip[2] + 0.068 + b.z]);
     solveLimb(this.R.upper, this.R.lower, this.R.wrist.position, wr, poleR);
     setWorldQuaternion(this.R.wrist, Q().copy(q).multiply(RIGHT).multiply(this.R.bind));
     const side = (id === 'pistol' || g.vertical) && !leftAt, map = side ? LEFT_PISTOL : LEFT_UNDER;
-    const off = side ? V().set(-0.036, -0.004, 0.082) : V().set(1, 0, 0).applyQuaternion(map).multiplyScalar(-0.088).add(V().set(0, -0.04, 0));
+    const off = side ? V().set(-0.036, -0.012, 0.066) : V().set(1, 0, 0).applyQuaternion(map).multiplyScalar(-0.047).add(V().set(0, -0.032, 0));
     // slide the support hand back along the barrel until the arm can reach it
     const reach = (this.L.upper.getWorldPosition(V()).distanceTo(this.L.lower.getWorldPosition(V())) + this.L.lower.getWorldPosition(V()).distanceTo(this.L.wrist.getWorldPosition(V()))) * 0.985;
     const from = this.L.upper.getWorldPosition(V()), wl = V();
