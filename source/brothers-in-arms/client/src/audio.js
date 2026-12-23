@@ -17,7 +17,8 @@ export function initAudio() {
   ctx = new (window.AudioContext || window.webkitAudioContext)();
   master = ctx.createGain(); master.gain.value = audio.volume;
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -10; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.12;
-  master.connect(comp).connect(ctx.destination);
+  const out = ctx.createGain(); out.gain.value = 0.7; // the compressor lets loud first cracks through, so leave them headroom
+  master.connect(comp).connect(out).connect(ctx.destination);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;

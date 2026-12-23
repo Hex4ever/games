@@ -49,36 +49,5 @@
    "textures/M4-2_metallicRoughness.png",
    "textures/M4-2_normal.png"
   ]
- },
- "rocketbox": {
-  "base": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/",
-  "files": [
-   "Military_Male_01/Export/Military_Male_01.fbx",
-   "Military_Male_01/Textures/sm002_body_color_acu.tga",
-   "Military_Male_01/Textures/sm002_body_normal.tga",
-   "Military_Male_01/Textures/sm002_body_specular.tga",
-   "Military_Male_01/Textures/sm002_equipment_color_acu.tga",
-   "Military_Male_01/Textures/sm002_equipment_normal.tga",
-   "Military_Male_01/Textures/sm002_equipment_specular.tga",
-   "Military_Male_01/Textures/sm002_head_color.tga",
-   "Military_Male_01/Textures/sm002_head_normal.tga",
-   "Military_Male_01/Textures/sm002_head_specular.tga",
-   "Military_Male_01/Textures/sm002_helmet_color_acu.tga",
-   "Military_Male_01/Textures/sm002_helmet_normal.tga",
-   "Military_Male_01/Textures/sm002_helmet_specular.tga",
-   "Military_Male_04/Export/Military_Male_04.fbx",
-   "Military_Male_04/Textures/sm005_body_color_acu.tga",
-   "Military_Male_04/Textures/sm005_body_normal.tga",
-   "Military_Male_04/Textures/sm005_body_specular.tga",
-   "Military_Male_04/Textures/sm005_equipment_color_acu.tga",
-   "Military_Male_04/Textures/sm005_equipment_normal.tga",
-   "Military_Male_04/Textures/sm005_equipment_specular.tga",
-   "Military_Male_04/Textures/sm005_head_color.tga",
-   "Military_Male_04/Textures/sm005_head_normal.tga",
-   "Military_Male_04/Textures/sm005_head_specular.tga",
-   "Military_Male_04/Textures/sm005_helmet_color_acu.tga",
-   "Military_Male_04/Textures/sm005_helmet_normal.tga",
-   "Military_Male_04/Textures/sm005_helmet_specular.tga"
-  ]
  }
 }

@@ -1,11 +1,15 @@
-"""Builds the two soldiers from Microsoft Rocketbox avatars (MIT) and moves the CC0 Quaternius clips onto their skeleton.
+"""Builds the game's soldier from "Modern Soldier" by Blue Spirit (CC-BY 4.0) and gives it the CC0 Quaternius clips.
 
-soldier_a.glb carries the mesh and all clips, soldier_b.glb is a second look on the same skeleton.
-Uniform cloth is turned to neutral grey, and the spare blue channel of the roughness texture says how strongly
-each texel takes the team colour (cloth fully, webbing a little, boots and gloves hardly).
+The download has no skeleton, 287,000 triangles and 53 large textures. This script adds a skeleton, trims the mesh and
+packs the textures into one atlas. The spare blue channel of the roughness texture says how strongly each texel takes
+the team colour (uniform fully, vest and helmet a little).
+
+Download modern_soldier.glb by hand (Sketchfab needs a sign-in) into tools/.cache/src/modern_soldier, from
+https://sketchfab.com/3d-models/modern-soldier-358b4fb07f0146cb9b9063342db5897a
 """
 import math
 import os
+import re
 import sys
 
 import bpy
@@ -15,15 +19,8 @@ from mathutils import Matrix, Quaternion, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import *  # noqa: E402,F403
 
-SRC = os.path.join(CACHE, 'src', 'rocketbox')
+SRC = os.path.join(CACHE, 'src', 'modern_soldier', 'modern_soldier.glb')
 CLIPS = ['Idle_Gun', 'Walk', 'Run', 'Run_Back', 'Run_Left', 'Run_Right', 'Death']
-NAMES = {'Pelvis': 'Body', 'Spine': 'Abdomen', 'Spine1': 'Torso', 'Spine2': 'Chest', 'Neck': 'Neck', 'Head': 'Head'}
-for s in 'LR':
-    NAMES.update({f'{s} Clavicle': f'Shoulder.{s}', f'{s} UpperArm': f'UpperArm.{s}', f'{s} Forearm': f'LowerArm.{s}', f'{s} Hand': f'Wrist.{s}',
-                  f'{s} Thigh': f'UpperLeg.{s}', f'{s} Calf': f'LowerLeg.{s}', f'{s} Foot': f'Foot.{s}', f'{s} Toe0': f'Toe.{s}'})
-    for i, f in enumerate(('Thumb', 'Index', 'Middle', 'Ring', 'Pinky')):
-        for j, k in enumerate(('', '1', '2')):
-            NAMES[f'{s} Finger{i}{k}'] = f'{f}{j + 1}.{s}'
 # target bone -> (source bone, source child used for its direction, target child)
 LIMBS = {}
 for s in 'LR':
@@ -31,142 +28,194 @@ for s in 'LR':
                   f'UpperLeg.{s}': (f'UpperLeg.{s}', f'LowerLeg.{s}', f'LowerLeg.{s}'), f'LowerLeg.{s}': (f'LowerLeg.{s}', f'Foot.{s}', f'Foot.{s}'), f'Foot.{s}': (f'Foot.{s}', None, None)})
 SOURCE = {'Body': 'Hips', 'Abdomen': 'Abdomen', 'Torso': 'Torso', 'Chest': 'Chest', 'Neck': 'Neck', 'Head': 'Head', **{k: v[0] for k, v in LIMBS.items()}}
 
+# bone -> (parent, joint). Measured on the model; sides are mirrored (its left hand is at +x). Metres, z up, facing -y.
+JOINTS = {'Body': (None, (0, 0, 0.965)), 'Abdomen': ('Body', (0, 0, 1.06)), 'Torso': ('Abdomen', (0, 0.01, 1.17)), 'Chest': ('Torso', (0, 0.02, 1.3)),
+          'Neck': ('Chest', (0, 0.02, 1.48)), 'Head': ('Neck', (0, 0.005, 1.575))}
+SIDE = {'Shoulder': ('Chest', (0.03, 0.01, 1.43)), 'UpperArm': ('Shoulder', (0.178, 0.03, 1.42)), 'LowerArm': ('UpperArm', (0.305, 0.008, 1.18)), 'Wrist': ('LowerArm', (0.447, -0.133, 1.047)),
+        'UpperLeg': ('Body', (0.098, 0.005, 0.93)), 'LowerLeg': ('UpperLeg', (0.12, -0.02, 0.54)), 'Foot': ('LowerLeg', (0.145, 0.015, 0.115)), 'Toe': ('Foot', (0.172, -0.115, 0.035)),
+        'Index1': ('Wrist', (0.469, -0.214, 1.0)), 'Index2': ('Index1', (0.477, -0.228, 0.957)), 'Index3': ('Index2', (0.481, -0.239, 0.93)),
+        'Middle1': ('Wrist', (0.489, -0.193, 0.995)), 'Middle2': ('Middle1', (0.494, -0.209, 0.953)), 'Middle3': ('Middle2', (0.493, -0.217, 0.922)),
+        'Ring1': ('Wrist', (0.497, -0.171, 0.995)), 'Ring2': ('Ring1', (0.499, -0.185, 0.953)), 'Ring3': ('Ring2', (0.498, -0.191, 0.92)),
+        'Pinky1': ('Wrist', (0.492, -0.148, 1.0)), 'Pinky2': ('Pinky1', (0.495, -0.157, 0.96)), 'Pinky3': ('Pinky2', (0.495, -0.161, 0.935)),
+        'Thumb1': ('Wrist', (0.435, -0.165, 1.032)), 'Thumb2': ('Thumb1', (0.424, -0.207, 1.01)), 'Thumb3': ('Thumb2', (0.424, -0.22, 0.978))}
+ENDS = {'Head': (0, 0, 1.8), 'Toe': (0.18, -0.2, 0.02), 'Index3': (0.481, -0.245, 0.903), 'Middle3': (0.49, -0.223, 0.89), 'Ring3': (0.492, -0.196, 0.89), 'Pinky3': (0.489, -0.166, 0.906), 'Thumb3': (0.424, -0.232, 0.949)}
+NEXT = {'Body': 'Abdomen', 'Abdomen': 'Torso', 'Torso': 'Chest', 'Chest': 'Neck', 'Neck': 'Head', 'Shoulder': 'UpperArm', 'UpperArm': 'LowerArm', 'LowerArm': 'Wrist', 'Wrist': 'Middle1',
+        'UpperLeg': 'LowerLeg', 'LowerLeg': 'Foot', 'Foot': 'Toe', **{f'{f}{i}': f'{f}{i + 1}' for f in ('Index', 'Middle', 'Ring', 'Pinky', 'Thumb') for i in (1, 2)}}
 
-# parts of the 2048 px body texture that are not uniform cloth: x0, y0, x1, y1, tint, look
-GEAR = [(600, 235, 1440, 1470, 0.2, 'vest'), (437, 1480, 830, 2048, 0.05, 'boot'), (1215, 1480, 1614, 2048, 0.05, 'boot'), (120, 885, 560, 975, 0.05, 'boot'), (1575, 840, 1990, 975, 0.05, 'boot'),
-        (0, 1765, 436, 2048, 0.05, 'glove'), (1615, 1765, 2048, 2048, 0.05, 'glove')]
+# mesh in the download -> (triangles, how it follows the skeleton). Anything not named here is hidden or tiny and is dropped.
+PARTS = {'Object_20': (4600, 'heat'), 'Object_10': (3400, 'hands'), 'Object_17': (2400, 'feet'), 'Object_21': (1000, 'neck'), 'Object_23': (1500, 'head'), 'Object_24': (2100, 'head'), 'Object_7': (112, 'head'),
+         'Object_11': (1500, 'chest'), 'Object_18': (200, 'chest'), 'Object_3': (200, 'chest'), 'Object_19': (500, 'chest'), 'Object_8': (1500, 'near'), 'Object_14': (450, 'near'), 'Object_15': (1000, 'near'),
+         'Object_22': (900, 'thigh'), 'Object_25': (300, 'thigh'), 'Object_26': (800, 'thigh')}
+# material -> (atlas x, y, size on a 2048 px sheet from the top left, team colour, brightness curve: gain, floor, ceiling)
+ATLAS = {'Uniform': (0, 0, 1024, 1.0, (1.9, 0.2, 0.7)), 'Gloves': (1024, 0, 512, 0.0, (0.75, 0.02, 0.42)), 'Helmet': (1536, 0, 512, 0.45, (1.0, 0.06, 0.42)), 'Vest': (1024, 512, 512, 0.3, (0.8, 0.13, 0.55)),
+         'Belt': (1536, 512, 512, 0.0, (1.0, 0.06, 0.4)), 'Shoes': (0, 1024, 512, 0.0, (0.6, 0.03, 0.4)), 'Belt_Lock': (512, 1024, 512, 0.0, (0.7, 0.05, 0.5)), 'Pouch': (1024, 1024, 512, 0.0, (1.0, 0.07, 0.16)),
+         'Holster': (1536, 1024, 512, 0.0, (1.0, 0.06, 0.16)), 'Bullet': (0, 1536, 256, 0.0, (1.0, 0, 1)), 'Scabbared': (256, 1536, 256, 0.0, (1.0, 0, 1)), 'Blade': (512, 1536, 256, 0.0, (1.0, 0, 1)), 'magazine': (768, 1536, 256, 0.0, (1.0, 0.03, 0.5))}
+# plain panels on the sleeves, knees and elbows, as fractions of the uniform texture: they take a lighter team colour, without the emblem
+PANELS = [(0.525, 0.59, 0.77, 0.845), (0.775, 0.62, 1.0, 0.87), (0.58, 0.835, 0.755, 0.985)]
 
 
-def pixels(path):
-    im = bpy.data.images.load(path)
+def skeleton():
+    data = bpy.data.armatures.new('Soldier')
+    arm = bpy.data.objects.new('Soldier', data)
+    bpy.context.collection.objects.link(arm)
+    joints, nxt, ends = dict(JOINTS), dict(NEXT), dict(ENDS)
+    for s, k in (('L', 1), ('R', -1)):
+        flip = lambda p: (p[0] * k, p[1], p[2])
+        for n, (p, at) in SIDE.items():
+            joints[f'{n}.{s}'] = (p if p in JOINTS else f'{p}.{s}', flip(at))
+            if n in NEXT:
+                nxt[f'{n}.{s}'] = f'{NEXT[n]}.{s}'
+            if n in ENDS:
+                ends[f'{n}.{s}'] = flip(ENDS[n])
+    activate([arm])
+    bpy.ops.object.mode_set(mode='EDIT')
+    for n, (p, at) in joints.items():
+        b = data.edit_bones.new(n)
+        b.head = at
+        b.tail = joints[nxt[n]][1] if n in nxt else ends[n]
+        if p:
+            b.parent = data.edit_bones[p]
+    bpy.ops.object.mode_set(mode='OBJECT')
+    return arm
+
+
+def pixels(im, size):
+    """Texture as float rows, top first, scaled to size x size."""
     im.colorspace_settings.name = 'Non-Color'
-    a = np.empty(len(im.pixels), np.float32)
+    if im.size[0] != size:
+        im.scale(size, size)
+    a = np.empty(size * size * im.channels, np.float32)
     im.pixels.foreach_get(a)
-    a = a.reshape(im.size[1], im.size[0], im.channels)[::-1]  # top row first, as in a paint program
-    bpy.data.images.remove(im)
-    return a[..., :3]
+    a = a.reshape(size, size, im.channels)[::-1]
+    return np.repeat(a[..., :1], 3, 2) if im.channels < 3 else a[..., :3].copy()
 
 
 def to_image(name, a, size, data=False):
-    im = bpy.data.images.new(name, a.shape[1], a.shape[0])
+    im = bpy.data.images.new(name, a.shape[1], a.shape[0], alpha=False)
     im.colorspace_settings.name = 'Non-Color' if data else 'sRGB'
     rgba = np.ones((*a.shape[:2], 4), np.float32)
     rgba[..., :3] = np.clip(a, 0, 1)
     im.pixels.foreach_set(rgba[::-1].ravel())
-    if max(im.size) > size:
-        k = size / max(im.size)
-        im.scale(int(im.size[0] * k), int(im.size[1] * k))
+    if a.shape[0] > size:
+        im.scale(size, size)
     im.pack()
     return im
 
 
-def erase(a, x, y, w, h, dx, dy):
-    """Covers a rectangle with cloth from (dx, dy) away, feathering the seam."""
-    m = np.zeros((h, w, 1), np.float32)
-    m[8:-8, 8:-8] = 1
-    for _ in range(8):
-        m = (m + np.roll(m, 1, 0) + np.roll(m, -1, 0) + np.roll(m, 1, 1) + np.roll(m, -1, 1)) / 5
-    src = a[y + dy:y + dy + h, x + dx:x + dx + w].copy()
-    a[y:y + h, x:x + w] = a[y:y + h, x:x + w] * (1 - m) + src * m
+def sources(mat):
+    """The images and factors behind a material the glTF importer built."""
+    t = mat.node_tree
+    p = next(n for n in t.nodes if n.type == 'BSDF_PRINCIPLED')
+
+    def image_of(sock):
+        todo = [l.from_node for l in sock.links]
+        while todo:
+            n = todo.pop(0)
+            if n.type == 'TEX_IMAGE':
+                return n.image
+            todo += [l.from_node for i in n.inputs for l in i.links]
+    return {'color': image_of(p.inputs['Base Color']), 'normal': image_of(p.inputs['Normal']), 'orm': image_of(p.inputs['Roughness']), 'rough': p.inputs['Roughness'].default_value, 'metal': p.inputs['Metallic'].default_value}
 
 
-def cloth(a, grey, lift=1.0):
-    """Drops the colour of printed cloth but keeps its light and dark pattern."""
-    lum = (a @ np.array([0.3, 0.59, 0.11], np.float32))[..., None]
-    return (a * (1 - grey) + lum * grey) * lift
+def atlas():
+    S = 2048
+    col, nor, orm = np.zeros((S, S, 3), np.float32), np.full((S, S, 3), (0.5, 0.5, 1), np.float32), np.zeros((S, S, 3), np.float32)
+    orm[:] = (1, 0.8, 0)
+    for name, (x, y, n, tint, (gain, lo, hi)) in ATLAS.items():
+        src = sources(bpy.data.materials[name])
+        at = np.s_[y:y + n, x:x + n]
+        c = pixels(src['color'], n)
+        t = np.full((n, n), tint, np.float32)
+        if (gain, lo, hi) != (1.0, 0, 1):
+            lum = c @ np.array([0.3, 0.59, 0.11], np.float32)
+            base = 0.12 if name == 'Uniform' else 0
+            new = np.clip((lum - base) * gain + (0.42 if base else 0), lo, hi)
+            if name == 'Uniform':
+                for x0, y0, x1, y1 in PANELS:
+                    r = np.s_[int(y0 * n):int(y1 * n), int(x0 * n):int(x1 * n)]
+                    m = np.median(lum[r])
+                    new[r] = np.clip(0.62 + (np.minimum(lum[r], m * 1.2) - m) * 1.5, 0.45, 0.7)
+            c = new[..., None] * (np.array([1.0, 0.99, 0.96], np.float32) if tint else np.array([1.0, 1.0, 1.0], np.float32))
+        col[at] = c
+        if src['normal']:
+            nor[at] = pixels(src['normal'], n)
+        r = pixels(src['orm'], n)[..., 1] if src['orm'] else np.full((n, n), src['rough'], np.float32)
+        orm[at] = np.stack([np.ones_like(r), np.clip(r, 0.45 if tint else 0.35, 1), t], 2)
+    return material('Uniform', color=to_image('soldier_c', col, S), normal=to_image('soldier_n', nor, S, True), orm=to_image('soldier_r', orm, S // 2, True))
 
 
-def fbx(name):
-    bpy.ops.import_scene.fbx(filepath=os.path.join(SRC, name, 'Export', name + '.fbx'))
-    arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
-    mesh = next(o for o in bpy.data.objects if o.type == 'MESH')
-    for o in list(bpy.data.objects):
-        if o not in (arm, mesh):
-            bpy.data.objects.remove(o)
-    for a in list(bpy.data.actions):
-        bpy.data.actions.remove(a)
-    arm.animation_data_clear()
-    for b in arm.pose.bones:
-        b.matrix_basis = Matrix()
-    world = arm.matrix_world.copy()
-    mw = mesh.matrix_world.copy()
-    mesh.parent = None
-    mesh.data.transform(mw)
-    mesh.matrix_world = Matrix()
-    arm.data.transform(world)
-    arm.parent = None
-    arm.matrix_world = Matrix()
-    # the face is never animated: fold its bones into the head
-    keep = {'Bip01 ' + k: v for k, v in NAMES.items()}
-    groups = mesh.vertex_groups
-    head = groups.get('Bip01 Head') or groups.new(name='Bip01 Head')
-    for g in list(groups):
-        if g.name in keep:
-            continue
-        idx = g.index
-        for v in mesh.data.vertices:
-            for e in v.groups:
-                if e.group == idx and e.weight > 0:
-                    head.add([v.index], e.weight, 'ADD')
-        groups.remove(g)
-    activate([arm])
-    bpy.ops.object.mode_set(mode='EDIT')
-    for b in list(arm.data.edit_bones):
-        if b.name not in keep:
-            for c in b.children:
-                c.use_connect = False
-            arm.data.edit_bones.remove(b)
-    bpy.ops.object.mode_set(mode='OBJECT')
+def weigh(o, name, idx, w):
+    g = o.vertex_groups.get(name) or o.vertex_groups.new(name=name)
+    for i, v in zip(idx, w):
+        if v > 0.001:
+            g.add([int(i)], float(v), 'REPLACE')
+
+
+def heat(o, arm, use):
     for b in arm.data.bones:
-        b.name = keep[b.name]  # vertex groups follow
-    for g in groups:
-        g.name = keep.get(g.name, g.name)
-    mesh.modifiers.clear()
-    mesh.parent = arm
-    mesh.modifiers.new('Armature', 'ARMATURE').object = arm
-    return arm, mesh
+        b.use_deform = bool(re.match(use, b.name))
+    activate([o, arm])
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+    for b in arm.data.bones:
+        b.use_deform = True
+    missing = [v.index for v in o.data.vertices if not v.groups]
+    print(o.name, len(missing), 'of', len(o.data.vertices), 'vertices without a bone', file=sys.stderr)
+    return missing
 
 
-def textures(name, prefix, mesh):
-    d = os.path.join(SRC, name, 'Textures', prefix)
-    sets = {'body': ('Uniform', 2048, 0.9, 1.25), 'equipment': ('Webbing', 1024, 0.85, 1.2), 'helmet': ('Helmet', 1024, 0.9, 1.2), 'head': ('Skin', 1024, 0.0, 1.0)}
-    for m in list(mesh.data.materials):
-        part = m.name.replace(prefix + '_', '')
-        if part not in sets:
-            continue
-        new, size, grey, lift = sets[part]
-        c = pixels(d + '_' + part + ('_color.tga' if part == 'head' else '_color_acu.tga'))
-        if part == 'body':  # national flag, rank and unit patches on the sleeves
-            erase(c, 250, 1060, 190, 250, 185, 90)
-            erase(c, 1600, 1055, 200, 260, -190, 90)
-        tint = np.full((*c.shape[:2], 1), {'body': 1.0, 'helmet': 1.0, 'equipment': 0.25, 'head': 0.0}[part], np.float32)
-        if grey:
-            raw = c
-            c = cloth(c, grey, lift)
-            coyote = np.array([0.62, 0.55, 0.42], np.float32)
-            if part == 'equipment':
-                c = c * coyote * 1.15
-            if part == 'body':
-                for x0, y0, x1, y1, amount, look in GEAR:
-                    c[y0:y1, x0:x1] = c[y0:y1, x0:x1] * coyote * 1.1 if look == 'vest' else raw[y0:y1, x0:x1] * (0.62 if look == 'boot' else 0.45)
-                    tint[y0:y1, x0:x1] = amount
-        s = pixels(d + '_' + part + '_specular.tga').mean(2, keepdims=True)
-        rough = np.clip((0.62 if part == 'head' else 0.95) - s * (0.35 if part == 'head' else 0.75), 0.3, 1)
-        orm = np.concatenate([np.ones_like(rough), rough, tint], 2)
-        n = pixels(d + '_' + part + '_normal.tga')
-        m.name = new
-        pbr(m, color=to_image(new + '_c', c, size), normal=to_image(new + '_n', n, size, True), orm=to_image(new + '_r', orm, size // 2, True))
+def copy_weights(src, dst):
+    activate([dst])
+    m = dst.modifiers.new('t', 'DATA_TRANSFER')
+    m.object = src
+    m.use_vert_data = True
+    m.data_types_verts = {'VGROUP_WEIGHTS'}
+    m.vert_mapping = 'POLYINTERP_NEAREST'
+    bpy.ops.object.datalayout_transfer(modifier='t')
+    bpy.ops.object.modifier_apply(modifier='t')
 
 
-def armbands(arm, mesh):
+def rig(objs, arm):
+    ramp = lambda v, a, b: np.clip((v - a) / (b - a), 0, 1)
+    body, pads = objs[0], objs[1]
+    how = {o: 'near' if o == pads else PARTS[o.name][1] for o in objs}
+    heat(body, arm, r'^(Body|Abdomen|Torso|Chest|Neck|Shoulder|UpperArm|LowerArm|UpperLeg|LowerLeg|Foot)')
+    for o in objs:
+        kind = how[o]
+        co = np.array([v.co for v in o.data.vertices])
+        every = range(len(co))
+        if kind == 'hands':
+            heat(o, arm, r'^(LowerArm|Wrist|Index|Middle|Ring|Pinky|Thumb)')
+        elif kind == 'feet':
+            for s, k in (('L', 1), ('R', -1)):
+                on = co[:, 0] * k > 0
+                toe, shin = ramp(-co[:, 1], 0.085, 0.14), ramp(co[:, 2], 0.115, 0.165)
+                weigh(o, 'Toe.' + s, every, toe * on)
+                weigh(o, 'LowerLeg.' + s, every, shin * (1 - toe) * on)
+                weigh(o, 'Foot.' + s, every, (1 - toe) * (1 - shin) * on)
+        elif kind in ('head', 'neck'):
+            h = ramp(co[:, 2], 1.5, 1.59) if kind == 'neck' else np.ones(len(co))
+            weigh(o, 'Head', every, h)
+            weigh(o, 'Neck', every, 1 - h)
+        elif kind == 'chest':
+            c = ramp(co[:, 2], 1.15, 1.32)
+            weigh(o, 'Chest', every, c)
+            weigh(o, 'Torso', every, 1 - c)
+        elif kind == 'thigh':
+            weigh(o, 'UpperLeg.L', every, co[:, 0] > 0)
+            weigh(o, 'UpperLeg.R', every, co[:, 0] <= 0)
+        elif kind == 'near':
+            copy_weights(body, o)
+
+
+def armbands(arm, mesh, sheet, dark):
     """Bright bands on both upper arms, so the teams can be told apart at a distance."""
-    acc = material('Accent', rough=0.7)
-    out = []
+    half, acc, out = 0.024, material('Accent', rough=0.7), []
     for s in 'LR':
         a, b = arm.data.bones['UpperArm.' + s].head_local, arm.data.bones['LowerArm.' + s].head_local
         axis = (b - a).normalized()
         c = a.lerp(b, 0.6)
-        near = [v.co - c for v in mesh.data.vertices if abs((v.co - c).dot(axis)) < 0.03]
+        near = [v.co - c for v in mesh.data.vertices if abs((v.co - c).dot(axis)) < half + 0.006]
         near = [p - axis * p.dot(axis) for p in near]
         near = [p for p in near if p.length < 0.12]
         off = sum(near, Vector()) / len(near)
@@ -181,18 +230,22 @@ def armbands(arm, mesh):
         rs = [r for _, r in prof]
         prof = [(d, (rs[k - 1] + rs[k] * 2 + rs[(k + 1) % 24]) / 4 + 0.001) for k, (d, _) in enumerate(prof)]
         verts, faces = [], []
-        for h, g in ((-0.024, -0.004), (-0.022, 0), (0.022, 0), (0.024, -0.004)):
+        for h, g in ((-half, -0.004), (0.002 - half, 0), (half - 0.002, 0), (half, -0.004)):
             verts += [c + off + axis * h + d * (r + g) for d, r in prof]
         for i in range(3):
             for k in range(24):
                 p, q = i * 24 + k, i * 24 + (k + 1) % 24
                 faces.append((p, q, q + 24, p + 24))
+        faces.append(tuple(range(23, -1, -1)))  # the first-person arms end here, so close the band in the dark glove colour
         me = bpy.data.meshes.new('band')
         me.from_pydata(verts, [], faces)
         o = bpy.data.objects.new('band', me)
         bpy.context.collection.objects.link(o)
         me.materials.append(acc)
-        me.uv_layers.new(name=mesh.data.uv_layers[0].name)
+        me.materials.append(sheet)
+        me.polygons[-1].material_index = 1
+        layer = me.uv_layers.new(name=mesh.data.uv_layers[0].name)
+        layer.data.foreach_set('uv', list(dark) * len(layer.data))
         g = o.vertex_groups.new(name='UpperArm.' + s)
         g.add(range(len(verts)), 1, 'REPLACE')
         activate([o])
@@ -206,27 +259,57 @@ def armbands(arm, mesh):
     bpy.ops.object.join()
 
 
-def build(name, prefix):
-    arm, mesh = fbx(name)
-    textures(name, prefix, mesh)
-    # drop loose props that are not wanted on every soldier
-    drop = [i for i, m in enumerate(mesh.data.materials) if m.name not in ('Uniform', 'Webbing', 'Helmet', 'Skin')]
-    if drop:
-        activate([mesh])
+def build():
+    bpy.ops.import_scene.gltf(filepath=SRC)
+    bpy.context.view_layer.update()
+    for o in meshes():
+        if o.name not in PARTS:
+            bpy.data.objects.remove(o)
+    bake_transforms()
+    objs = meshes()
+    for o in objs:
+        activate([o])
         bpy.ops.object.mode_set(mode='EDIT')
-        bpy.ops.mesh.select_all(action='DESELECT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.mesh.remove_doubles(threshold=1e-5)  # the download is split along every texture seam
+        bpy.ops.mesh.delete_loose()
         bpy.ops.object.mode_set(mode='OBJECT')
-        for p in mesh.data.polygons:
-            p.select = p.material_index in drop
-        bpy.ops.object.mode_set(mode='EDIT')
-        bpy.ops.mesh.delete(type='FACE')
-        bpy.ops.object.mode_set(mode='OBJECT')
-        for i in reversed(drop):
-            mesh.data.materials.pop(index=i)
-    armbands(arm, mesh)
-    arm.name = arm.data.name = 'Soldier'
-    mesh.name = mesh.data.name = 'SoldierMesh'
-    return arm, mesh
+        if o.data.has_custom_normals:
+            bpy.ops.mesh.customdata_custom_splitnormals_clear()
+        bpy.ops.object.shade_smooth()
+        decimate(o, PARTS[o.name][0])
+    # knee and elbow pads and the seams are loose pieces: they copy the movement of the cloth under them
+    suit = next(o for o in objs if o.name == 'Object_20')
+    objs.remove(suit)
+    before = set(meshes())
+    separate_loose([suit])
+    pieces = sorted([suit, *(set(meshes()) - before)], key=lambda o: -len(o.data.vertices))
+    objs = [pieces[0], join(pieces[1:], 'Pads'), *objs]
+    arm = skeleton()
+    rig(objs, arm)
+    sheet, lens = atlas(), material('Lens', rough=0.1)
+    for o in objs:
+        name = o.data.materials[0].name
+        if name != 'Glasses':
+            x, y, n = ATLAS[name][:3]
+            uv = o.data.uv_layers[0].data
+            a = np.empty(len(uv) * 2, np.float32)
+            uv.foreach_get('uv', a)
+            a = np.clip(a.reshape(-1, 2), 0.002, 0.998) * (n / 2048) + (x / 2048, 1 - (y + n) / 2048)
+            uv.foreach_set('uv', a.astype(np.float32).ravel())
+        o.data.materials.clear()
+        o.data.materials.append(lens if name == 'Glasses' else sheet)
+        o.parent = None
+        o.modifiers.clear()
+    glove = next(o for o in objs if o.name == 'Object_10')
+    glove_uv = tuple(glove.data.uv_layers[0].data[0].uv)
+    mesh = join(objs, 'SoldierMesh')
+    bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit=4)
+    bpy.ops.object.vertex_group_normalize_all(group_select_mode='ALL', lock_active=False)
+    armbands(arm, mesh, sheet, glove_uv)
+    mesh.parent = arm
+    mesh.modifiers.new('Armature', 'ARMATURE').object = arm
+    return arm
 
 
 def retarget(dst):
@@ -304,11 +387,6 @@ def retarget(dst):
 
 if __name__ == '__main__':
     reset()
-    arm, mesh = build('Military_Male_04', 'sm005')
-    for a in list(bpy.data.actions):
-        a.name = 'old'
+    arm = build()
     retarget(arm)
-    export('soldier_a', export_animations=True, export_animation_mode='NLA_TRACKS', export_force_sampling=False, export_skins=True, export_def_bones=False)
-    reset()
-    build('Military_Male_01', 'sm002')
-    export('soldier_b', export_skins=True)
+    export('soldier', export_animations=True, export_animation_mode='NLA_TRACKS', export_force_sampling=False, export_skins=True, export_def_bones=False)

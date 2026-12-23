@@ -8,7 +8,7 @@ const GUNS = ['pistol', 'rifle', 'smg', 'shotgun', 'sniper', 'lmg'];
 const PROPS = ['crate', 'barrel_red', 'barrel_blue', 'container', 'palm', 'pine_snow', 'sandbags', 'lamp', 'car', 'army_crate', 'red_crate', 'ammo_box', 'jerrycan', 'trash_can', 'tyre',
   'pot', 'keg', 'boulder', 'cliff', 'shrub', 'barrier', 'block', 'aircon', 'utility_box', 'generator', 'propane', 'flood_light', 'pole'];
 const FOLIAGE = new Set(['palm', 'pine_snow', 'shrub']);
-const FILES = { ...Object.fromEntries([...GUNS, ...PROPS, 'crane', 'ship'].map(n => [n, n])), soldier: 'soldier_a', soldier_b: 'soldier_b' };
+const FILES = { ...Object.fromEntries([...GUNS, ...PROPS, 'crane', 'ship'].map(n => [n, n])), soldier: 'soldier' };
 
 export const assets = { models: {}, propParts: {}, clips: {} };
 
@@ -48,7 +48,7 @@ export async function loadAssets(onProgress) {
       res();
     }, undefined, rej);
   }))]);
-  prepareSoldier(assets.models.soldier); prepareSoldier(assets.models.soldier_b);
+  prepareSoldier(assets.models.soldier);
   // merge props into one geometry per material for instancing
   for (const k of PROPS) {
     assets.propParts[k] = mergeByMaterial(assets.models[k]);
@@ -122,7 +122,7 @@ function teamMaterial(team, base) {
   const key = team + base.uuid;
   if (!teamMats.has(key)) {
     const m = base.clone(); teamMats.set(key, m); m.metalness = 0;
-    if (m.name === 'Accent') { m.color.set(TEAM_ACCENT[team]); m.emissive.set(TEAM_ACCENT[team]); m.emissiveIntensity = 0.12; } else {
+    if (m.name === 'Accent' || m.name === 'Lens') { m.color.set(TEAM_ACCENT[team]); m.emissive.set(TEAM_ACCENT[team]); m.emissiveIntensity = m.name === 'Lens' ? 0.1 : 0.12; } else {
       // the blue channel of the roughness texture says how much of the team colour each texel takes
       const cloth = { value: new THREE.Color(TEAM_CLOTH[team]) };
       m.onBeforeCompile = (sh) => { sh.uniforms.uCloth = cloth; sh.fragmentShader = 'uniform vec3 uCloth;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= mix(vec3(1.0), uCloth * 1.5, texture2D(roughnessMap, vRoughnessMapUv).b);'); };
@@ -137,16 +137,23 @@ function prepareSoldier(root) {
     if (!o.isSkinnedMesh) return;
     // culling uses the bind pose, so leave room for running and falling
     o.computeBoundingSphere(); o.boundingSphere.radius *= 1.8;
-    // triangles that belong to the arms, for the first-person view
-    const g = o.geometry, J = g.attributes.skinIndex, W = g.attributes.skinWeight, idx = g.index.array, out = [];
-    const isArm = (v) => { let s = 0; for (let k = 0; k < 4; k++) if (ARM_BONE.test(o.skeleton.bones[J.getComponent(v, k)].name)) s += W.getComponent(v, k); return s > 0.98; };
+    // triangles that belong to the arms, for the first-person view: they start at the armband, which hides the cut
+    const g = o.geometry, P = g.attributes.position, bones = o.skeleton.bones, at = new THREE.Vector3();
+    const upper = ['UpperArmL', 'UpperArmR'].map(n => bones.findIndex(b => b.name === n));
+    const aboveBand = (v) => upper.some((b, i) => {
+      at.fromBufferAttribute(P, v); if ((at.x > 0) !== (i === 0)) return false;
+      const elbow = bones[b].children.find(c => /^LowerArm/.test(c.name)).position;
+      return at.applyMatrix4(o.skeleton.boneInverses[b]).dot(elbow) / elbow.lengthSq() < 0.5;
+    });
+    const J = g.attributes.skinIndex, W = g.attributes.skinWeight, idx = g.index.array, out = [];
+    const isArm = (v) => { let s = 0; for (let k = 0; k < 4; k++) if (ARM_BONE.test(o.skeleton.bones[J.getComponent(v, k)].name)) s += W.getComponent(v, k); return s > 0.98 && !aboveBand(v); };
     for (let i = 0; i < idx.length; i += 3) if (isArm(idx[i]) && isArm(idx[i + 1]) && isArm(idx[i + 2])) out.push(idx[i], idx[i + 1], idx[i + 2]);
     o.userData.armIndex = out;
   });
 }
-export function makeSoldier(team, look = 0) {
-  const s = cloneSkinned(assets.models[look % 2 ? 'soldier_b' : 'soldier']);
-  s.traverse(o => { if (o.isMesh && o.material.name !== 'Skin') o.material = teamMaterial(team, o.material); else if (o.isMesh) o.material.metalness = 0; });
+export function makeSoldier(team) {
+  const s = cloneSkinned(assets.models.soldier);
+  s.traverse(o => { if (o.isMesh) o.material = teamMaterial(team, o.material); });
   return s;
 }
 const armGeos = new Map();

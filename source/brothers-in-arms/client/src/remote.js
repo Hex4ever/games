@@ -30,7 +30,7 @@ export class RemotePlayer {
   build(myTeam) {
     if (this.soldier) this.root.remove(this.soldier.root);
     if (this.tag) this.root.remove(this.tag);
-    this.soldier = new Soldier(this.team, this.id);
+    this.soldier = new Soldier(this.team);
     this.root.add(this.soldier.root);
     this.tag = nameSprite(this.name, this.team, this.team === myTeam);
     this.tag.position.y = 2.25;

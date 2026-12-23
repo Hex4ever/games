@@ -95,9 +95,9 @@ export class Hands {
 const RUN_SPEED = 5.4, WALK_SPEED = 1.9; // ground speed at which each clip's feet don't slide
 
 export class Soldier {
-  constructor(team, look = 0) {
+  constructor(team) {
     this.root = new THREE.Group();
-    this.model = makeSoldier(team, look); this.model.rotation.y = Math.PI; // clips face +z, the game faces -z
+    this.model = makeSoldier(team); this.model.rotation.y = Math.PI; // clips face +z, the game faces -z
     this.root.add(this.model);
     this.aim = new THREE.Group(); this.root.add(this.aim);
     this.bones = {}; for (const n of ['Body', 'Torso', 'Chest', 'Neck', 'Head', 'UpperArmR', 'UpperLegL', 'LowerLegL', 'FootL', 'UpperLegR', 'LowerLegR', 'FootR', 'WristR']) this.bones[n] = this.model.getObjectByName(n);

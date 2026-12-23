@@ -67,10 +67,10 @@ dist/              prebuilt game, served by `npm start`
 - To change a weapon, edit `shared/weapons.js`.
 - `npm run build:models` rebuilds the surface textures and simpler props (or one part, for example `npm run build:models -- crate lamp`). Source scans are downloaded once into `tools/.cache`.
 - `npm run build:sounds` cuts the recordings in `tools/art/sounds` into the game's MP3s. It needs `ffmpeg`.
-- Soldiers, guns, skies and the larger props are built in Blender. Install it as a Python module (`pip install bpy`), run `npm run fetch:sources` once (about 1 GB), then run a script from `tools/blender`: `python guns.py rifle`, `python soldier.py`, `python scenery.py crane` or `python sky.py`.
+- Soldiers, guns, skies and the larger props are built in Blender. Install it as a Python module (`pip install bpy`), run `npm run fetch:sources` once (about 750 MB), then run a script from `tools/blender`: `python guns.py rifle`, `python soldier.py` (first download the soldier by hand, see the top of that file), `python scenery.py crane` or `python sky.py`.
 - For development with hot reload, run `npm start` in one terminal and `npm run dev` in another, then open http://localhost:5173.
 - `MATCH_TIME=60 npm start` makes matches shorter for testing.
 
 ## Credits
 
-The art and sound come from CC0, MIT and CC-BY sources, listed in [`client/public/credits.txt`](client/public/credits.txt). The menu links to the same file. Keep it with the game: the soldiers (MIT) and the Vanguard AR (CC-BY) require it.
+The art and sound come from CC0 and CC-BY sources, listed in [`client/public/credits.txt`](client/public/credits.txt). The menu links to the same file. Keep it with the game: the soldiers and the Vanguard AR (both CC-BY) require it.

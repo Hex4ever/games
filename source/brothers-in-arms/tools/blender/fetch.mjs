@@ -1,4 +1,5 @@
-// npm run fetch:sources  downloads everything the Blender scripts read (about 1 GB) into tools/.cache
+// npm run fetch:sources  downloads everything the Blender scripts read (about 750 MB) into tools/.cache
+// The soldier is the exception: it needs a Sketchfab sign-in, see soldier.py.
 import fs from 'node:fs';
 import sharp from 'sharp';
 import { get, phModel, phSky } from '../fetch.mjs';
