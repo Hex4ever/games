@@ -94,6 +94,58 @@ def rail(y0, y1, z, mat):
     return out
 
 
+# ------------------------------------------------------------ things bolted to the guns
+def tan():
+    return material('KitTan', base=(0.17, 0.12, 0.075), rough=0.62)
+
+
+def poly():
+    return material('KitBlack', base=(0.02, 0.02, 0.022), rough=0.55)
+
+
+def handguard(y0, y1, lo, hi, w):
+    """Free-floating rail: slab sides with two rows of slots, and a full-length top rail."""
+    st, dark = steel(), poly()
+    zc = (lo + hi) / 2
+    out = [box(st, (-w, y0, lo), (w, y1, hi), 0.011, segments=3)]
+    n = max(2, round((y1 - y0) / 0.034))
+    step = (y1 - y0 - 0.012) / n
+    for i in range(n):
+        a = y0 + 0.006 + i * step
+        for s in (-1, 1):
+            x0, x1 = sorted((s * (w - 0.004), s * (w + 0.0006)))
+            for dz in (-0.0105, 0.0105):
+                out.append(box(dark, (x0, a + 0.004, zc + dz - 0.0042), (x1, a + step - 0.004, zc + dz + 0.0042), 0.002))
+        out.append(box(dark, (-0.0045, a + 0.004, lo - 0.0006), (0.0045, a + step - 0.004, lo + 0.004), 0.002))
+    out.append(lathe(st, [(y0 - 0.006, w * 0.8), (y0 - 0.006, w * 0.98), (y0 + 0.004, w * 0.98)], centre=(0, zc), seg=24))
+    return out + rail(y0 + 0.002, y1 - 0.004, hi + 0.001, st)
+
+
+def laser_box(y, z):
+    """Aiming laser on the top rail."""
+    t, d = tan(), poly()
+    red = material('LaserLens', base=(0.3, 0.02, 0.01), rough=0.1)
+    out = [box(t, (-0.023, y, z + 0.004), (0.023, y + 0.075, z + 0.027), 0.004), box(t, (-0.0135, y + 0.008, z + 0.024), (0.0135, y + 0.06, z + 0.033), 0.004),
+           box(d, (-0.0125, y + 0.012, z - 0.004), (0.0125, y + 0.05, z + 0.006), 0.002)]
+    for x, r, m in ((-0.0135, 0.0065, red), (0.0, 0.0045, d), (0.0135, 0.0075, red)):
+        out.append(lathe(d, [(y + 0.07, r + 0.002), (y + 0.082, r + 0.002), (y + 0.082, r)], centre=(x, z + 0.015), seg=16))
+        out.append(lathe(m, [(y + 0.079, r), (y + 0.0792, 0.0002)], centre=(x, z + 0.015), seg=16))
+    out.append(lathe(d, [(y - 0.004, 0.0002), (y - 0.004, 0.005), (y + 0.002, 0.005)], centre=(0.013, z + 0.018), seg=12))
+    return out
+
+
+def torch(x, y, z):
+    """Weapon light clamped to the right-hand side."""
+    d = poly()
+    lens = material('TorchLens', base=(0.7, 0.72, 0.7), rough=0.05, metal=0.5)
+    prof = [(y, 0.0002), (y, 0.009), (y + 0.004, 0.0105), (y + 0.012, 0.0105), (y + 0.014, 0.0095), (y + 0.062, 0.0095), (y + 0.07, 0.0135), (y + 0.094, 0.0135), (y + 0.094, 0.0118), (y + 0.09, 0.0112)]
+    out = [lathe(d, prof, centre=(x, z), seg=24), lathe(lens, [(y + 0.09, 0.0112), (y + 0.0902, 0.0002)], centre=(x, z), seg=24)]
+    out.append(box(d, (min(0.02, x), y + 0.022, z - 0.006), (max(0.02, x), y + 0.05, z + 0.006), 0.002))
+    for k in range(5):
+        out.append(lathe(d, [(y + 0.02 + k * 0.008, 0.0095), (y + 0.021 + k * 0.008, 0.0104), (y + 0.024 + k * 0.008, 0.0104), (y + 0.025 + k * 0.008, 0.0095)], centre=(x, z), seg=20))
+    return out
+
+
 def rifle():
     reset()
     bpy.ops.import_scene.gltf(filepath=os.path.join(SRC, 'm4', 'scene.gltf'))
@@ -117,7 +169,7 @@ def rifle():
             body.append(o)
     st = steel()
     top = (2.75 - 0.90) * k
-    body += rail(-0.02, 0.15, top + 0.001, st)
+    body += rail(-0.02, 0.15, top + 0.001, st) + handguard(0.172, 0.392, 0.024, top - 0.003, 0.0265) + laser_box(0.285, top + 0.002) + torch(0.04, 0.27, 0.052)
     base, extra = holosight((0, 0.075, top + 0.005))
     write('rifle', {'Body': body + base, 'Mag': mag, 'Glass': extra[:1], 'Reticle': extra[1:]})
 
@@ -143,7 +195,7 @@ def smg():
     decimate(o['Rifle_Whole_low'], 10000)
     sup, c = steel('Suppressor', (0.03, 0.03, 0.032), 0.55, 0.5), (0, 0.009)
     can = lathe(sup, [(0.486, 0.012), (0.486, 0.0205), (0.49, 0.0215), (0.512, 0.0215), (0.514, 0.0198)] + [p for i in range(6) for p in ((0.53 + i * 0.026, 0.0198), (0.532 + i * 0.026, 0.0188), (0.536 + i * 0.026, 0.0188), (0.538 + i * 0.026, 0.0198))] + [(0.712, 0.0198), (0.715, 0.018), (0.715, 0.0062), (0.69, 0.0058)], c, 36)
-    write('smg', {'Body': [o['Rifle_Whole_low'], o['Grip_Whole_low'], can] + base, 'Mag': [o['Magazine_Whole_low']], 'Glass': extra[:1], 'Reticle': extra[1:]})
+    write('smg', {'Body': [o['Rifle_Whole_low'], o['Grip_Whole_low'], can] + base + laser_box(0.35, 0.077) + torch(0.044, 0.355, 0.045), 'Mag': [o['Magazine_Whole_low']], 'Glass': extra[:1], 'Reticle': extra[1:]})
 
 
 def shotgun():
@@ -158,7 +210,19 @@ def shotgun():
         material(n, color=cover(p + s + '_8-bit_Diffuse.png', z[0]), normal=cover(p + s + '_8-bit_Normal.png', z[1], True), orm=p + s + '_8-bit_OcclusionRoughnessMetallic.png', sizes=z)
     bake_transforms(Matrix.Rotation(math.pi / 2, 4, 'Z') @ Matrix.Translation((0.35, 0.035, 0.03)))
     o = {x.name: x for x in meshes()}
-    write('shotgun', {'Body': [o['Mossberg500_low'], o['Stock_low'], o['Tube_low']], 'Pump': [o['Forend_low']]})
+    red, brass, d = material('ShellRed', base=(0.3, 0.02, 0.012), rough=0.4), material('ShellBrass', base=(0.6, 0.4, 0.13), rough=0.3, metal=1.0), poly()
+    extra = [box(d, (-0.0245, 0.075, 0.004), (-0.0175, 0.215, 0.052), 0.003)]  # spare shells on the receiver
+    for i in range(6):
+        y = 0.087 + i * 0.0232
+        extra += [lathe_z(red, [(0.0, 0.0002), (0.0, 0.0098), (0.05, 0.0098)], y), lathe_z(brass, [(0.05, 0.0098), (0.05, 0.0102), (0.061, 0.0102), (0.061, 0.0112), (0.063, 0.0112), (0.063, 0.003), (0.0625, 0.0002)], y)]
+        extra.append(box(d, (-0.0465, y - 0.0112, 0.022), (-0.022, y + 0.0112, 0.032), 0.004))
+    write('shotgun', {'Body': [o['Mossberg500_low'], o['Stock_low'], o['Tube_low'], *extra, *torch(0.034, 0.56, 0.03)], 'Pump': [o['Forend_low']]})
+
+
+def lathe_z(mat, profile, y):
+    o = lathe(mat, profile, seg=16)
+    o.data.transform(Matrix.Translation((-0.0345, y, -0.002)) @ Matrix.Rotation(math.pi / 2, 4, 'X'))
+    return o
 
 
 def lens_mat():
@@ -277,6 +341,7 @@ def lmg():
     body += rail(-0.03, 0.09, top + 0.003, st)
     body.append(box(st, (-0.021, 0.0, 0.065), (-0.0165, 0.06, top + 0.001), 0.001))
     body.append(box(st, (-0.021, 0.0, top - 0.004), (0.006, 0.06, top + 0.001), 0.001))
+    body += torch(0.038, 0.25, 0.07)
     base, extra = holosight((0, 0.035, top + 0.0072))
     write('lmg', {'Body': body + base, 'Mag': [tower] + drum, 'Glass': extra[:1], 'Reticle': extra[1:]})
 

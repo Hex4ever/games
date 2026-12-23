@@ -44,6 +44,7 @@ Press **ESC** in-game to see the invite link, switch teams, or change how many b
 
 ## Maps
 
+- **Sunset Avenue**: a downtown crossroads at sunset, with shops, parked cars, a pocket park, alleys and fire escapes.
 - **Dune Citadel**: a walled desert fortress with a market plaza, houses you can climb onto, a watch tower and side alleys.
 - **Frostbite Harbor**: a snowy container port with a two-level warehouse, stacked containers you can climb, gantry cranes and frozen water.
 
@@ -67,10 +68,10 @@ dist/              prebuilt game, served by `npm start`
 - To change a weapon, edit `shared/weapons.js`.
 - `npm run build:models` rebuilds the surface textures and simpler props (or one part, for example `npm run build:models -- crate lamp`). Source scans are downloaded once into `tools/.cache`.
 - `npm run build:sounds` cuts the recordings in `tools/art/sounds` into the game's MP3s. It needs `ffmpeg`.
-- Soldiers, guns, skies and the larger props are built in Blender. Install it as a Python module (`pip install bpy`), run `npm run fetch:sources` once (about 750 MB), then run a script from `tools/blender`: `python guns.py rifle`, `python soldier.py` (first download the soldier by hand, see the top of that file), `python scenery.py crane` or `python sky.py`.
+- Soldiers, guns, skies and the larger props are built in Blender. Install it as a Python module (`pip install bpy`), run `npm run fetch:sources` once (about 900 MB), then run a script from `tools/blender`: `python guns.py rifle`, `python soldier.py` (first download the soldier by hand, see the top of that file), `python scenery.py crane`, `python street.py` (cars, street furniture and façade parts; run `npm run build:models -- street` afterwards to shrink the files) or `python sky.py`.
 - For development with hot reload, run `npm start` in one terminal and `npm run dev` in another, then open http://localhost:5173.
 - `MATCH_TIME=60 npm start` makes matches shorter for testing.
 
 ## Credits
 
-The art and sound come from CC0 and CC-BY sources, listed in [`client/public/credits.txt`](client/public/credits.txt). The menu links to the same file. Keep it with the game: the soldiers and the Vanguard AR (both CC-BY) require it.
+The art and sound come from CC0 and CC-BY sources, listed in [`client/public/credits.txt`](client/public/credits.txt). The menu links to the same file. Keep it with the game: the soldiers, the Vanguard AR and the sports car (all CC-BY) require it.

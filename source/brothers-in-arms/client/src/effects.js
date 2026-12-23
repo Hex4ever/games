@@ -95,7 +95,7 @@ const SURFACE = {
 export class Effects {
   constructor(scene) {
     this.scene = scene;
-    this.smoke = new Particles(scene, 420, false); this.glow = new Particles(scene, 320, true);
+    this.smoke = new Particles(scene, 760, false); this.glow = new Particles(scene, 320, true);
     const hole = (k) => new THREE.MeshStandardMaterial({ map: paintHole(k), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: 1 });
     const quad = new THREE.PlaneGeometry(1, 1); this.holes = { stone: new Ring(scene, quad, hole('stone'), 140), metal: new Ring(scene, quad, hole('metal'), 80), wood: new Ring(scene, quad, hole('wood'), 80) };
     for (const r of Object.values(this.holes)) r.mesh.receiveShadow = true;
@@ -113,6 +113,20 @@ export class Effects {
   puff(pos, vel, color, size, life, alpha, grow = 2) {
     const k = this.shade ?? 1;
     this.smoke.add({ pos: pos.clone(), vel: vel.clone(), color: color.map(c => c * k), size, life, alpha, grow, drag: 3.2, gravity: -0.12, fade: 1.6, fadeIn: 0.06, turn: rnd(0, 6.28), spin: rnd(-0.6, 0.6), cell: (Math.random() * 3) | 0 });
+  }
+
+  // smoke markers burning at each team's end, and steam from the city's gratings
+  ambient(dt, map, camera, share) {
+    this.amb = (this.amb || 0) + dt * 9 * share; const lit = map.theme === 'snow' ? 1 : 0.8;
+    while (this.amb > 1) {
+      this.amb--;
+      for (const [x, y, z, team] of map.smoke || []) if (Math.hypot(camera.position.x - x, camera.position.z - z) < 110) {
+        const c = team === 'red' ? [0.95, 0.16, 0.13] : [0.08, 0.42, 0.85], k = rnd(0.75, 1.1) * lit;
+        this.smoke.add({ pos: V(x + rnd(-0.08, 0.08), y + 0.25, z + rnd(-0.08, 0.08)), vel: V(this.wind * 0.8 + rnd(-0.15, 0.15), rnd(1.6, 2.6), rnd(-0.3, 0.3)), color: c.map(v => v * k), size: 1, life: rnd(4, 6), alpha: 0.85, grow: 5, drag: 0.22, gravity: -0.05, fade: 1.3, fadeIn: 0.05, turn: rnd(0, 6.28), spin: rnd(-0.4, 0.4), cell: (Math.random() * 3) | 0 });
+      }
+      for (const [x, z] of map.steam || []) if (Math.random() < 0.5 && Math.hypot(camera.position.x - x, camera.position.z - z) < 70)
+        this.smoke.add({ pos: V(x + rnd(-0.25, 0.25), 0.05, z + rnd(-0.25, 0.25)), vel: V(this.wind + rnd(-0.1, 0.1), rnd(0.5, 1), rnd(-0.15, 0.15)), color: [0.72, 0.62, 0.52], size: 0.9, life: rnd(2.6, 4.2), alpha: 0.3, grow: 4, drag: 0.35, fade: 1.2, fadeIn: 0.15, turn: rnd(0, 6.28), spin: rnd(-0.3, 0.3), cell: (Math.random() * 3) | 0 });
+    }
   }
 
   // material: 'soft' | 'snow' | 'stone' | 'wood' | 'metal'
@@ -143,12 +157,12 @@ export class Effects {
 
   tracer(from, to, thin = false) {
     const len = from.distanceTo(to); if (len < 3) return;
-    this.tracers.push({ from: from.clone(), dir: to.clone().sub(from).normalize(), len, at: 1, r: thin ? 0.008 : 0.013, i: this.tracerMesh.next++ % this.tracerMesh.max });
+    this.tracers.push({ from: from.clone(), dir: to.clone().sub(from).normalize(), len, at: 1, r: thin ? 0.006 : 0.009, i: this.tracerMesh.next++ % this.tracerMesh.max });
   }
 
   // flash, light and smoke at a muzzle out in the world. first: your own gun, which draws its own flash
   muzzleFlash(pos, dir, { first = false, power = 1, quiet = false } = {}) {
-    if (!quiet) { this.flashLight.position.copy(pos); this.flashLight.intensity = 45 * power; this.flashT = 0.05; }
+    if (!quiet) { this.flashLight.position.copy(pos).addScaledVector(dir, 0.3); this.flashLight.position.y += 0.15; /* clear of the gun, or its nearest pixel overflows */ this.flashLight.intensity = 45 * power; this.flashT = 0.05; }
     if (!first) { this.glow.add({ pos: pos.clone(), vel: V(), color: quiet ? [1, 0.6, 0.3] : [7, 4.6, 2.4], size: (quiet ? 0.16 : 0.55) * power, life: 0.055, alpha: 1, turn: rnd(0, 6.28), cell: 4 + ((Math.random() * 2) | 0) }); }
     for (let i = 0; i < (first ? 1 : 2) * power; i++) this.puff(pos, dir.clone().multiplyScalar(rnd(1, 4)).add(V(this.wind + rnd(-0.2, 0.2), rnd(0.1, 0.5), rnd(-0.2, 0.2))), [0.55, 0.53, 0.5], first ? 0.07 : 0.16, rnd(0.4, 0.9), first ? 0.14 : 0.28, 4);
     if (!quiet && Math.random() < 0.5) for (let i = 0; i < 4; i++) this.glow.add({ pos: pos.clone(), vel: dir.clone().multiplyScalar(rnd(6, 16)).add(V(rnd(-2, 2), rnd(-1, 2), rnd(-2, 2))), color: [6, 2.6, 0.7], size: 0.012, life: rnd(0.05, 0.16), alpha: 1, gravity: 8, stretch: 0.012, turn: 0, cell: 3 });
@@ -182,13 +196,13 @@ export class Effects {
 }
 
 // What a bullet hit, judged from the map: 'soft' ground, 'stone', 'wood' or 'metal'
-const METAL = /container|barrel_|lamp|car|utility|generator|trash|flood/, WOOD = /crate|keg|palm|pine|pole/;
+const METAL = /container|barrel_|lamp|car|utility|generator|trash_|flood|sedan|taxi|suv|pickup|van_|bus_|sports|traffic|dumpster|cabinet|hydrant/, WOOD = /crate|keg|palm|pine|pole|blossom|planter|bench/;
 export function surfaceAt(map, p) {
-  const ground = map.theme === 'snow' ? 'snow' : 'soft', e = 0.06;
+  const ground = map.theme === 'snow' ? 'snow' : map.theme === 'city' ? 'stone' : 'soft', e = 0.06;
   for (const s of map.solids) {
     if (Math.abs(p.x - s.p[0]) > s.s[0] / 2 + e || Math.abs(p.y - s.p[1]) > s.s[1] / 2 + e || Math.abs(p.z - s.p[2]) > s.s[2] / 2 + e) continue;
     if (s.m === 'invisible') { const q = map.props.find(o => Math.hypot(o.p[0] - s.p[0], o.p[2] - s.p[2]) < 0.01); return !q ? 'stone' : q.m === 'sandbags' ? 'soft' : METAL.test(q.m) ? 'metal' : WOOD.test(q.m) ? 'wood' : 'stone'; }
-    return /metal|rail|crane/.test(s.m) ? 'metal' : s.m === 'wood' ? 'wood' : 'stone';
+    return /metal|rail|crane|steel/.test(s.m) ? 'metal' : s.m === 'wood' ? 'wood' : 'stone';
   }
   if (p.y > 0.1) for (const r of map.ramps) if (Math.hypot(p.x - r.x, p.z - r.z) < r.len + 2) return r.m === 'wood' ? 'wood' : 'metal';
   return map.buildings.some(b => Math.abs(p.x - b.x) < b.w / 2 && Math.abs(p.z - b.z) < b.d / 2) ? 'stone' : ground;

@@ -29,7 +29,7 @@ A first-person team shooter, red vs blue, built with three.js and Blender.
 
 - Ten-minute matches. The team with the most kills wins, then the next map loads.
 - Unlimited respawns. Pick a primary (rifle, SMG, shotgun, sniper or LMG) each time you respawn; everyone also carries a pistol.
-- Two maps: Dune Citadel (desert fortress) and Frostbite Harbor (snowy docks).
+- Three maps: Sunset Avenue (downtown at sunset), Dune Citadel (desert fortress) and Frostbite Harbor (snowy docks).
 - Bots fill empty slots so a room always has a fight. Turn them off in the menu for friends-only matches.
 - Controls: WASD move, mouse aim, click fire, right click aim down sights, R reload, Shift sprint, C crouch, Space jump, 1/2 or Q swap weapons, Tab scoreboard.
 

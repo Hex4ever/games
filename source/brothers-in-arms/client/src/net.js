@@ -2,7 +2,7 @@
 //  - WebSocket to the Node server (npm start), when /health answers
 //  - PeerJS (WebRTC) for static hosting: the first player in a room hosts it in a worker,
 //    everyone else connects to them. If the host leaves, another player takes over.
-const PEER_PREFIX = 'brothersinarms-v1-';
+const PEER_PREFIX = 'brothersinarms-v2-';
 
 async function hasServer() {
   try {

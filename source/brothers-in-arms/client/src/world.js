@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { worldMaterial, surfaceMaterial, rockMaterial, weather, setSite, noiseTexture, TEX_SCALE } from './textures.js';
 import { addArchitecture, worldBox } from './architecture.js';
+import { addCity } from './city.js';
 import { makeSky, makeEnvironment } from './sky.js';
 import { hash2, noise2, fbm, ridged, terrainRing } from './terrain.js';
 import { assets } from './assets.js';
@@ -9,12 +10,16 @@ import { assets } from './assets.js';
 // sun.photo is where the sun sits in the sky picture (printed by tools/blender/sky.py), so the light can match it
 const THEMES = {
   desert: {
-    sun: { elev: 40, azim: 218, photo: 0.631 }, skyGain: 0.85, fog: 0xe0c8a4, fogDensity: 0.0022, sunColor: 0xffdca8, sunI: 5.2,
-    bounce: [0.62, 0.46, 0.3], env: 0.8, exposure: 1.12, ground: 'sand',
+    sun: { elev: 24, azim: 238, photo: 0.631 }, skyGain: 0.72, fog: 0xd8b184, fogDensity: 0.0042, sunColor: 0xffc27e, sunI: 6.4,
+    bounce: [0.5, 0.36, 0.23], env: 0.62, exposure: 1.1, shafts: 0.75, ground: 'sand',
   },
   snow: {
-    sun: { elev: 17, azim: 150, photo: 0.757 }, skyGain: 0.95, fog: 0xb4c0cf, fogDensity: 0.0062, sunColor: 0xffc58c, sunI: 4.2,
-    bounce: [0.62, 0.68, 0.78], env: 0.85, exposure: 1.05, ground: 'snow',
+    sun: { elev: 17, azim: 150, photo: 0.757 }, skyGain: 0.95, fog: 0xbab9bf, fogDensity: 0.0072, sunColor: 0xffb878, sunI: 5.4,
+    bounce: [0.62, 0.68, 0.78], env: 0.72, exposure: 1.05, shafts: 0.7, ground: 'snow',
+  },
+  city: {
+    sun: { elev: 19, azim: 293, photo: 0.628 }, skyGain: 0.62, fog: 0xc2a080, fogDensity: 0.0066, sunColor: 0xffbd7e, sunI: 7,
+    bounce: [0.34, 0.27, 0.21], env: 0.62, exposure: 1.1, shafts: 1, ground: 'road',
   },
 };
 
@@ -102,7 +107,7 @@ function waterMaterial(color, scale, uTime, rough = 0.07) {
 }
 
 export function buildWorld(map, renderer, quality) {
-  const T = THEMES[map.theme], [HX, HZ] = map.half, desert = map.theme === 'desert';
+  const T = THEMES[map.theme], [HX, HZ] = map.half, desert = map.theme === 'desert', snow = map.theme === 'snow', city = map.theme === 'city';
   const group = new THREE.Group(), collider = new THREE.Group(), updaters = [], uTime = { value: 0 };
   updaters.push((t) => { uTime.value = t; });
 
@@ -117,6 +122,7 @@ export function buildWorld(map, renderer, quality) {
   sun.castShadow = quality.shadows;
   const sc = sun.shadow.camera, reach = Math.hypot(HX, HZ) + 6;
   sc.left = -reach; sc.right = reach; sc.top = HZ + 14; sc.bottom = -HZ - 14; sc.near = 10; sc.far = 320;
+  if (city) { sc.left = -78; sc.right = 78; sc.top = 62; sc.bottom = -34; sc.near = -60; } // tall blocks, low sun
   sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
   sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.05; sun.shadow.radius = 1.5;
   group.add(sun, sun.target);
@@ -126,7 +132,7 @@ export function buildWorld(map, renderer, quality) {
   setSite(plan, half, map.theme);
   const tiles = (w, h, m) => [w / TEX_SCALE[m], h / TEX_SCALE[m]];
   // the harbor's ground stops at the quay (north) so the sea shows beyond it
-  const north = desert ? 300 : HZ + 1, depth = 300 + north;
+  const north = !snow ? 300 : HZ + 1, depth = 300 + north;
   const flat = (geo, mat, y, x = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; group.add(m); return m; };
   flat(new THREE.PlaneGeometry(600, depth), surfaceMaterial(T.ground, { repeat: tiles(600, depth, T.ground), mode: 'ground' }), 0, 0, 300 - depth / 2);
   const gcol = new THREE.Mesh(new THREE.BoxGeometry(400, 2, 400)); gcol.position.y = -1; collider.add(gcol);
@@ -134,7 +140,7 @@ export function buildWorld(map, renderer, quality) {
   const paving = (name, x, z, w, d, y) => flat(new THREE.PlaneGeometry(w, d), surfaceMaterial(name, { repeat: tiles(w, d, name), mode: 'overlay', extra: { transparent: true, depthWrite: false } }), y, x, z);
   for (const [name, x, z, w, d] of map.paving) paving(name, x, z, w, d, 0.015).renderOrder = -1;
 
-  for (const b of map.buildings) flat(new THREE.PlaneGeometry(b.w - 0.5, b.d - 0.5), surfaceMaterial(desert ? 'sandstone' : 'concrete', { repeat: tiles(b.w, b.d, 'sandstone') }), 0.02, b.x, b.z);
+  for (const b of map.buildings) flat(new THREE.PlaneGeometry(b.w - 0.5, b.d - 0.5), surfaceMaterial(desert ? 'sandstone' : city ? 'tile' : 'concrete', { repeat: tiles(b.w, b.d, 'sandstone') }), 0.02, b.x, b.z);
 
   // ---------------- solids (merged by material) ----------------
   const byMat = {};
@@ -158,14 +164,17 @@ export function buildWorld(map, renderer, quality) {
     collider.add(slab);
   }
   addArchitecture(map, group);
-  addStones(map, group);
-  addDrifts(map, group);
+  if (city) addCity(map, group, quality); else { addStones(map, group); addDrifts(map, group); }
 
   // ---------------- props (instanced) ----------------
   const byModel = {};
   for (const p of map.props) (byModel[p.m] ||= []).push(p);
   const dummy = new THREE.Object3D();
+  const batches = new Map(); // paint jobs of one model share everything but the paint
   for (const [m, list] of Object.entries(byModel)) for (const part of assets.propParts[m] || []) {
+    const key = part.geometry.uuid + part.material.uuid; if (!batches.has(key)) batches.set(key, { part, list: [] }); batches.get(key).list.push(...list);
+  }
+  for (const { part, list } of batches.values()) {
     const im = new THREE.InstancedMesh(part.geometry, part.material, list.length);
     list.forEach((p, i) => {
       dummy.position.set(...p.p); dummy.rotation.set(0, p.r * Math.PI / 2, 0); dummy.scale.setScalar(p.sc || 1);
@@ -178,6 +187,8 @@ export function buildWorld(map, renderer, quality) {
     const l = new THREE.PointLight(0xffc27a, 30, 18, 1.6), off = new THREE.Vector3(0, 0, -1.1).applyAxisAngle(new THREE.Vector3(0, 1, 0), p.r * Math.PI / 2);
     l.position.set(p.p[0] + off.x, 4.6, p.p[2] + off.z); group.add(l);
   });
+
+  (byModel.street_lamp || []).slice(0, quality.lampLights).forEach(p => { const l = new THREE.PointLight(0xffa850, 22, 13, 1.7); l.position.set(p.p[0], 3.6, p.p[2]); group.add(l); });
 
   // ---------------- one-off scenery ----------------
   for (const d of map.deco) {
@@ -251,7 +262,7 @@ export function buildWorld(map, renderer, quality) {
       c.lerp(sandCol, 1 - rock).multiplyScalar(0.85 + 0.3 * noise2(x * 0.2, z * 0.2, 3)); return rock;
     }, rockMaterial('cliff', { haze: 0.8 }));
     group.add(mesas);
-  } else {
+  } else if (snow) {
     // mountain range; it sinks below the water on the sea side (north, -z) so the harbor stays open
     const snowCol = new THREE.Color(0xe4ecf6), rockA = new THREE.Color(0x3d454f), rockB = new THREE.Color(0x646a73);
     const range = terrainRing(120, 620, 130, 620, (x, z, r) => {
@@ -289,9 +300,25 @@ export function buildWorld(map, renderer, quality) {
     updaters.push((t, dt, cam) => { if (cam) dust.position.set(Math.round(cam.position.x / 15) * 15 + Math.sin(t * 0.1) * 3, Math.sin(t * 0.2) * 0.4, Math.round(cam.position.z / 15) * 15 + Math.cos(t * 0.08) * 3); });
   }
 
+  // petals coming off the cherry trees
+  if (city) {
+    const N = quality.particles ? 900 : 250, geo = new THREE.BufferGeometry(), arr = new Float32Array(N * 3), W = 70, H = 9;
+    for (let i = 0; i < N; i++) { arr[i * 3] = (Math.random() - 0.5) * W; arr[i * 3 + 1] = Math.random() * H; arr[i * 3 + 2] = (Math.random() - 0.5) * W; }
+    geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+    const petals = new THREE.Points(geo, dotMaterial(0.07, 0xf0a8bc, 0.9, 7)); petals.frustumCulled = false; group.add(petals);
+    updaters.push((t, dt, cam) => {
+      const a = geo.attributes.position.array, wrap = (v, c) => v < c - W / 2 ? v + W : v > c + W / 2 ? v - W : v, cx = cam ? cam.position.x : 0, cz = cam ? cam.position.z : 0;
+      for (let i = 0; i < N; i++) {
+        const k = i * 3; a[k + 1] -= dt * (0.35 + (i % 5) * 0.09); if (a[k + 1] < 0) a[k + 1] += H;
+        a[k] = wrap(a[k] + dt * (0.5 + 0.5 * Math.sin(t * 1.3 + i)), cx); a[k + 2] = wrap(a[k + 2] + dt * 0.4 * Math.cos(t + i * 1.7), cz);
+      }
+      geo.attributes.position.needsUpdate = true;
+    });
+  }
+
   collider.updateMatrixWorld(true);
   return {
-    group, collider, fog, envMap, envIntensity: T.env, exposure: T.exposure, sunDir, sunColor: T.sunColor, sunI: T.sunI,
+    group, collider, fog, envMap, envIntensity: T.env, exposure: T.exposure, shafts: T.shafts, sunDir, sunColor: T.sunColor, sunI: T.sunI,
     update(t, dt, cam) { for (const u of updaters) u(t, dt, cam); },
     dispose() { group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); plan.dispose(); envMap.dispose(); },
   };

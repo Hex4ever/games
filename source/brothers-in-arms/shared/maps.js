@@ -10,7 +10,12 @@ export const PROP_SIZE = {
   car: [1.75, 1.35, 4.3], army_crate: [0.8, 0.3, 0.52], red_crate: [1.22, 0.45, 0.5], keg: [0.7, 0.92, 0.7], tyre: [0.6, 0.17, 0.6],
   barrier: [1.54, 0.8, 0.6], block: [1.55, 1.05, 0.42], generator: [0.82, 0.58, 0.56], utility_box: [0.52, 1.12, 0.43],
   trash_can: [0.6, 0.85, 0.5], flood_light: [0.6, 1.75, 0.6], pole: [0.34, 8, 0.34], cliff: [7.4, 3.6, 3.7],
+  blossom: [0.4, 3, 0.4], street_lamp: [0.34, 4.2, 0.34], traffic_light: [0.34, 6, 0.34], hydrant: [0.42, 0.8, 0.36], cabinet: [0.92, 1.12, 0.43], planter: [1.88, 0.68, 0.7],
+  dumpster: [2.0, 1.15, 1.45], bench: [2.35, 0.85, 0.6], coffee_cart: [1.5, 1.6, 1.0], cone: [0.3, 0.6, 0.3], chalkboard: [0.8, 1.4, 0.6],
 };
+// Vehicles share one footprint per model; the name after the underscore is the paint
+const VEHICLES = { sedan: [1.82, 1.4, 4.6], sports: [2, 1.13, 4.3], suv: [1.98, 1.76, 4.6], pickup: [2.02, 1.78, 5.45], van: [2.04, 2.36, 5.45], bus: [2.56, 3.05, 11] };
+const sizeOf = (m) => PROP_SIZE[m] || VEHICLES[m.split('_')[0]];
 
 function makeBuilder() {
   const M = { solids: [], props: [], ramps: [], deco: [], buildings: [] };
@@ -71,7 +76,7 @@ function makeBuilder() {
   const prop = (m, x, z, r = 0, sc = 1, y = 0, solid = true) => {
     M.props.push({ m, p: [x, y, z], r, sc });
     if (!solid) return;
-    const s = PROP_SIZE[m];
+    const s = sizeOf(m);
     if (!s) return;
     let [w, h, d] = s;
     if (r % 2 === 1) [w, d] = [d, w];
@@ -180,7 +185,7 @@ function duneCitadel() {
     }
   });
   return {
-    id: 'dune', name: 'Dune Citadel', theme: 'desert', half: [HX, HZ],
+    id: 'dune', name: 'Dune Citadel', theme: 'desert', half: [HX, HZ], smoke: [[-55.5, 0, -8.5, 'red'], [55.5, 0, 8.5, 'blue']],
     // looks only: worn tracks [x, z, w, d], and paving [surface, x, z, w, d]
     paths: [[0, 0, 120, 6], [0, -17, 92, 4], [0, 17, 92, 4], [-15, 0, 4, 84], [15, 0, 4, 84], [-50, 0, 4, 60], [50, 0, 4, 60], [0, -42, 110, 3], [0, 42, 110, 3], [0, 0, 26, 26]],
     paving: [['gravel', 0, -17, 100, 9], ['gravel', 0, 17, 100, 9], ['gravel', -50, 0, 10, 78], ['gravel', 50, 0, 10, 78], ['gravel', 0, -42, 120, 8], ['gravel', 0, 42, 120, 8], ['sandstone2', 0, 0, 27, 27], ['sandstone2', -48, 0, 24, 7], ['sandstone2', 48, 0, 24, 7], ['sandstone2', -30, -18, 18, 5], ['sandstone2', 30, -18, 18, 5]],
@@ -271,7 +276,7 @@ function frostbiteHarbor() {
     building(s * 56, 40, 5, 5, 3.2, 'concrete', { e: [door(0)], w: [door(0)], n: [win(0)], s: [win(0)] }, { roofMat: 'metal' });
   });
   return {
-    id: 'harbor', name: 'Frostbite Harbor', theme: 'snow', half: [HX, HZ],
+    id: 'harbor', name: 'Frostbite Harbor', theme: 'snow', half: [HX, HZ], smoke: [[-52.5, 0, 9.5, 'red'], [52.5, 0, -9.5, 'blue']],
     paths: [[0, 20, 130, 8], [0, -20, 130, 8], [-52, 0, 8, 44], [52, 0, 8, 44], [-18, 0, 9, 44], [18, 0, 9, 44], [0, 0, 40, 5], [-40, 0, 4, 60], [40, 0, 4, 60]],
     paving: [['asphalt', 0, 20, 134, 10], ['asphalt', 0, -20, 134, 10], ['asphalt', -52, 0, 10, 36], ['asphalt', 52, 0, 10, 36], ['asphalt', -18, 0, 10, 36], ['asphalt', 18, 0, 10, 36], ['concrete', 0, -45, 134, 9]],
     spawns: {
@@ -282,5 +287,114 @@ function frostbiteHarbor() {
   };
 }
 
-export const MAPS = { dune: duneCitadel(), harbor: frostbiteHarbor() };
-export const MAP_ORDER = ['dune', 'harbor'];
+// ---------------------------------------------------------------------------
+// City blocks at sunset. Main street runs along X between the two teams, a cross street cuts it in the middle, and a
+// back street runs behind the blocks on either side.
+function sunsetAvenue() {
+  const B = makeBuilder();
+  const { M, box, door, win, building, ramp, prop, deco } = B;
+  const HX = 68, HZ = 42;
+  M.facades = []; // the client hangs windows, shopfronts and cornices on these
+  // a solid block; `front` is the side with the shop or entrance, `faces` the sides anyone can see
+  const block = (x, z, w, d, h, m, o = {}) => { box(x, 0, z, w, h, d, m); M.facades.push({ x, z, w, d, h, m, faces: 'nsew', ...o }); };
+  // a block with a ground floor to walk through
+  const G = 4.2;
+  const shop = (x, z, w, d, h, m, op, o = {}) => {
+    building(x, z, w, d, G, m, op, { roof: false }); box(x, G, z, w, h - G, d, m);
+    M.facades.push({ x, z, w, d, h, m, op, faces: 'nsew', ...o });
+  };
+  const wide = (c, w = 2.8) => win(c, w, 0.75, 3.0);
+
+  // ---- the edge of the map: tall blocks behind the back streets, road closures where streets leave it
+  const row = [[-61.5, 13, 21, 'brickDark'], [-48, 14, 15, 'brick'], [-34, 14, 24, 'brickTan'], [-19.5, 15, 18, 'brick'], [19, 16, 25, 'brickDark'], [34, 14, 16, 'brickTan'], [48, 14, 22, 'brick'], [61.5, 13, 17, 'brickTan']];
+  for (const [x, w, h, m] of row) for (const sz of [-1, 1]) block(sz * x, sz * (HZ + 5), w, 10, h, m, { faces: sz < 0 ? 's' : 'n', front: sz < 0 ? 's' : 'n', far: true, corner: Math.abs(x) < 20 });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) block(sx * (HX + 5), sz * 26.5, 10, 31, sx * sz > 0 ? 19 : 26, sx * sz > 0 ? 'brickTan' : 'brickDark', { faces: sx < 0 ? 'e' : 'w', front: sx < 0 ? 'e' : 'w', far: true, corner: true });
+  for (const sz of [-1, 1]) {
+    box(0, 0, sz * (HZ + 1), 24, 14, 1, 'invisible');
+    for (let i = -4; i <= 4; i++) prop('barrier', i * 1.9, sz * (HZ - 0.4), 0, 1.2);
+    prop(sz < 0 ? 'van_white' : 'van_brown', 3.4 * sz, sz * (HZ + 3.2), 1);
+  }
+
+  mirrored(s => {
+    const red = s < 0;
+    box(s * (HX + 1), 0, 0, 1, 14, 24, 'invisible');
+    prop(red ? 'bus_red' : 'bus_blue', s * (HX + 3.4), -2.6, 0); prop('van_white', s * (HX + 3.2), 6.6, 0);
+    for (const z of [-9.4, -7.4, -5.4, -3.4, 3.4, 5.4, 7.4, 9.4]) prop('barrier', s * (HX - 0.5), z, 1, 1.2);
+    // cover in front of each spawn
+    for (const z of [-3.2, 3.2]) prop('block', s * 57.5, z, 1, 1.15);
+    prop('sandbags', s * 57.4, -5.4, 1); prop('sandbags', s * 57.4, 5.4, 1);
+
+    // ---- north side: corner café, apartments over an alley, a narrow hotel
+    shop(s * 16, -19, 14, 16, 17.5, 'brick', {
+      s: [door(s * -4.6, 1.9, 2.7), wide(s * -1.2), wide(s * 2.4), wide(s * 5.3, 1.8)], [red ? 'e' : 'w']: [door(-3, 1.9, 2.7), wide(1), wide(4.6)], n: [door(s * 3, 1.9, 2.7), win(s * -3, 1.4, 1.2, 2.6)], [red ? 'w' : 'e']: [door(2, 1.7, 2.6)],
+    }, { front: 's', shop: red ? 0 : 1, side: red ? 'e' : 'w' });
+    box(s * 19, 0, -20.4, 0.7, 1.08, 6.4, 'wood'); box(s * 20.9, 0, -25.9, 3.4, 2.2, 0.5, 'wood'); // counter and shelves
+    prop('cafe_set', s * 12.2, -14.6, 0, 1, 0, false); prop('cafe_set', s * 15.6, -14.6, 1, 1, 0, false); prop('cafe_set', s * 12, -22.6, 1, 1, 0, false);
+    prop('coffee_cart', s * 21.6, -19, red ? 1 : 3);
+    block(s * 35, -19, 16, 16, 22.5, 'brickTan', { front: 's', shop: red ? 2 : 3, escape: red ? 'e' : 'w', back: 'n' });
+    block(s * 52, -19, 9, 16, 14.5, 'brickDark', { front: 's', shop: red ? 4 : 5, back: 'n' });
+
+    // ---- south side: a car park with a works scaffold, a hardware store, a corner block
+    for (const x of [13.5, 25.5]) box(s * x, 0, 11.4, 7, 0.95, 0.5, 'brick');
+    box(s * 9.4, 0, 21.6, 0.5, 0.95, 9.8, 'brick');
+    box(s * 14, 2.9, 24.6, 8, 0.2, 3, 'wood'); // scaffold deck, reached by a ramp from the back
+    for (const x of [10.2, 14, 17.8]) for (const z of [23.3, 25.9]) box(s * x, 0, z, 0.14, 5, 0.14, 'steel');
+    box(s * 14, 3.1, 23.2, 8, 0.95, 0.08, 'railing'); ramp(s * 18, 24.6, 1.6, 6.6, 3.1, red ? '+x' : '-x', 'wood');
+    if (red) M.ramps[M.ramps.length - 1].x = s * 18 - 6.6; else M.ramps[M.ramps.length - 1].x = s * 18 + 6.6;
+    prop('sedan_grey', s * 12.4, 15.2, 0); prop('suv_black', s * 18.4, 15.2, 2); prop('sports_red', s * 24.6, 15.4, 0); prop('pickup_white', s * 27.2, 23.4, 0);
+    prop('container_orange', s * 13.8, 30.6, 0); prop('crate', s * 19.2, 21, 0, 1.1); prop('crate', s * 19.3, 21, 0, 0.9, 1.1);
+    shop(s * 38, 19, 14, 16, 14, 'brickDark', {
+      n: [door(s * -4.4, 2, 2.7), wide(s * -0.8), wide(s * 3.4)], s: [door(s * 2, 2.6, 3), win(s * -3.4, 1.6, 1.2, 2.6)], [red ? 'e' : 'w']: [door(1, 1.9, 2.7)], [red ? 'w' : 'e']: [door(-2, 1.9, 2.7), wide(3)],
+    }, { front: 'n', shop: red ? 6 : 7 });
+    box(s * 36.4, 0, 18.4, 0.8, 1.9, 5.6, 'wood'); box(s * 40.4, 0, 20.4, 0.8, 1.9, 5.6, 'wood'); box(s * 43.6, 0, 13.6, 1.6, 1.05, 2.2, 'wood');
+    block(s * 52.5, 19, 8.5, 16, 19, 'brick', { front: 'n', shop: red ? 8 : 9, back: 's', escape: red ? 'e' : 'w' });
+
+    // ---- main street: parked along the kerb, leaving the middle and the pavements open
+    const cars = red ? ['sedan_white', 'pickup_red', 'suv_blue', 'sports_orange', 'van_brown', 'sedan_black'] : ['taxi', 'suv_white', 'pickup_black', 'sedan_blue', 'van_white', 'sports_black'];
+    prop(cars[0], s * 16.4, -4.7, red ? 1 : 3); prop(cars[1], s * 30.6, -4.6, red ? 1 : 3); prop(cars[2], s * 45, -4.7, red ? 3 : 1);
+    prop(cars[3], s * 22.6, 4.7, red ? 3 : 1); prop(cars[4], s * 36.4, 4.6, red ? 3 : 1); prop(cars[5], s * 50.4, 4.7, red ? 3 : 1);
+    prop('barrier', s * 10.6, -2.4, 1, 1.2); prop('barrier', s * 10.6, 2.6, 1, 1.2); prop('block', s * 25, 0.8, 1, 1.15); prop('block', s * 40.4, -1, 1, 1.15);
+    for (const [x, z] of [[9.6, 0.4], [24.4, 2.4], [41, 0.8], [56.6, 0]]) prop('cone', s * x, z, 0, 1, 0, false);
+    // pavements
+    for (const [x, z] of [[20.4, -7.4], [41.4, -7.4], [13, 7.6], [29, 7.6], [46, 7.6], [33, -29.8], [33, 29.8], [59.6, -14], [59.6, 14]]) prop('blossom', s * x, z, Math.abs(Math.round(x + z)) % 4, 1 + ((x * 7) % 3) * 0.06);
+    for (const [x, z] of [[9.4, -7.2], [27.6, -7.2], [48.4, -7.2], [20.6, 7.2], [38.6, 7.2], [9.6, 34.6], [9.6, -34.6], [46, -30], [46, 30]]) prop('street_lamp', s * x, z);
+    prop('traffic_light', s * 9.2, red ? 7 : -7, red ? 0 : 2);
+    prop('hydrant', s * 24.2, -7.3); prop('hydrant', s * 34.4, 7.3, 2); prop('cabinet', s * 25, -10.4, 0); prop('cabinet', s * 55.6, 10.6, 2);
+    prop('planter', s * 14, -9.9, 0); prop('planter', s * 18.6, -9.9, 0); prop('planter', s * 35.2, -7.6, 0); prop('planter', s * 40.6, 8, 0);
+    prop('bench', s * 37.8, -7.6, 2); prop('bench', s * 32.2, 7.8, 0); prop('bench', s * 16.8, 7.7, 0);
+    prop('chalkboard', s * 11.6, -9.4, red ? 3 : 1, 1, 0, false); prop('cafe_set', s * 16.3, -9.6, 1, 1, 0, false); prop('cafe_set', s * 21.2, -9.8, 0, 1, 0, false);
+    prop('trash_can', s * 28.6, -7.6, 0, 1.05); prop('trash_can', s * 19.4, 7.8, 1, 1.05);
+    deco({ type: 'shelter', p: [s * 52.4, 9], r: 2 }); box(s * 52.4, 0, 9.6, 3.7, 2.5, 0.12, 'invisible');
+    // alleys and back streets
+    prop('dumpster', s * 25.8, -24.2, red ? 1 : 3); prop('dumpster', s * 50.4, 28.2, 2); prop('dumpster', s * 36, -28.2, 0);
+    for (const [x, z, r] of [[25.6, -26.6, 0], [26.3, -26.2, 1], [38, -28, 2], [38.6, -27.8, 1], [45.3, 26.7, 0], [24.4, -12.2, 3]]) prop('trashbag', s * x, z, r, 1.25, 0, false);
+    prop('van_brown', s * 20, -35.6, red ? 1 : 3); prop('sedan_blue', s * 40.4, -36.8, red ? 3 : 1); prop('suv_white', s * 53, -31.8, red ? 1 : 3);
+    prop('container_blue', s * 28.6, 35.4, 0); prop('taxi', s * 42.8, 36.8, red ? 1 : 3); prop('pickup_black', s * 54, 32, red ? 3 : 1);
+    prop('block', s * 6.5, -24, 0, 1.15); prop('block', s * 4.4, 24, 0, 1.15); prop('barrier', s * 12, -31.4, 1, 1.2); prop('barrier', s * 35.6, 32.6, 1, 1.2); prop('barrier', s * 47.6, -34.6, 1, 1.2);
+    prop('crate', s * 31, -39.6, 0, 1.1); prop('crate', s * 32.2, -39.6, 0, 1.1); prop('crate', s * 31.4, -39.6, 0, 0.9, 1.1); prop(red ? 'barrel_red' : 'barrel_blue', s * 27, 28.6); prop(red ? 'barrel_red' : 'barrel_blue', s * 26.3, 29.1);
+    prop('generator', s * 21.4, 25.2, 0, 1.2);
+    for (const z of [-22, 22]) prop('planter', s * 59.6, z, 1); prop('dumpster', s * 65.8, red ? 24 : -24, red ? 1 : 3); prop('sedan_white', s * 65.6, red ? -20 : 20, 0); prop('suv_black', s * 65.6, red ? 33 : -33, 2);
+  });
+  for (const p of M.props.filter(q => q.m === 'planter')) { prop('shrub', p.p[0], p.p[2], 0, 1.5, 0.3, false); prop('shrub', p.p[0] + (p.r % 2 ? 0 : 0.35), p.p[2] + (p.r % 2 ? 0.35 : 0), 1, 1.2, 0.3, false); }
+  // junction: a stalled bus and some cover
+  prop('bus_teal', 0, -9.5, 1); prop('sedan_black', 1.8, 9.8, 1); prop('block', -3.2, 9.4, 0, 1.15);
+  for (const [x, z] of [[-3, 1.6], [3, -1.6]]) prop('crate', x, z, 0, 1.2);
+  return {
+    id: 'avenue', name: 'Sunset Avenue', theme: 'city', half: [HX, HZ],
+    smoke: [[-55.6, 0, -2, 'red'], [55.6, 0, 2, 'blue']], steam: [[14, 1.6], [-20, -1.8], [1.6, 22], [-1.8, -26], [24, 33], [-30, -36]],
+    paths: [[0, 0, 136, 5], [0, 0, 5, 84], [0, -34, 130, 4], [0, 34, 130, 4]],
+    // everything not listed is asphalt; walks have kerbs [x0, x1, z0, z1]
+    walks: [-1, 1].flatMap(s => [[9, 57, 6.4, 11.4], [9, 57, 27, 30.8], [-57, -9, 6.4, 11.4], [-57, -9, 27, 30.8]].map(([a, b, c, d]) => [a, b, s < 0 ? -d : c, s < 0 ? -c : d]))
+      .concat([-1, 1].flatMap(s => [[s < 0 ? -9 : 6, s < 0 ? -6 : 9, -30.8, -6.4], [s < 0 ? -9 : 6, s < 0 ? -6 : 9, 6.4, 30.8], [s < 0 ? -60.4 : 57, s < 0 ? -57 : 60.4, -30.8, -6.4], [s < 0 ? -60.4 : 57, s < 0 ? -57 : 60.4, 6.4, 30.8]]),
+        [[-68, 68, -42, -39.4], [-68, 68, 39.4, 42], [-31, -9, -27, -11], [9, 31, -27, -11], [23, 28, -27, -11], [42, 58, -27, -11], [-28, -23, -27, -11], [-58, -42, -27, -11], [30, 58, 11, 27], [-58, -30, 11, 27]]),
+    paving: [],
+    spawns: {
+      red: [[-62, 0], [-62, -5], [-62, 5], [-65, -8], [-65, 8], [-60, -10], [-60, 10], [-65, 0], [-63, 14], [-63, -14]],
+      blue: [[62, 0], [62, -5], [62, 5], [65, -8], [65, 8], [60, -10], [60, 10], [65, 0], [63, 14], [63, -14]],
+    },
+    ...M,
+  };
+}
+
+export const MAPS = { avenue: sunsetAvenue(), dune: duneCitadel(), harbor: frostbiteHarbor() };
+export const MAP_ORDER = ['avenue', 'dune', 'harbor'];
