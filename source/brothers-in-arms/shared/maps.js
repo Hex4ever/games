@@ -15,6 +15,7 @@ export const PROP_SIZE = {
 };
 // Vehicles share one footprint per model; the name after the underscore is the paint
 const VEHICLES = { sedan: [1.82, 1.4, 4.6], sports: [2, 1.13, 4.3], suv: [1.98, 1.76, 4.6], pickup: [2.02, 1.78, 5.45], van: [2.04, 2.36, 5.45], bus: [2.56, 3.05, 11] };
+VEHICLES.taxi = VEHICLES.sedan;
 const sizeOf = (m) => PROP_SIZE[m] || VEHICLES[m.split('_')[0]];
 
 function makeBuilder() {
