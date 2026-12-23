@@ -2,29 +2,26 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { loadTextures, getTexture } from './textures.js';
+import { loadTextures, worldMaterial, weather } from './textures.js';
 
-const FILES = {
-  pistol: 'pistol', rifle: 'rifle', smg: 'smg', shotgun: 'shotgun', sniper: 'sniper', lmg: 'lmg',
-  soldier: 'soldier', crate: 'crate', barrel_red: 'barrel_red', barrel_blue: 'barrel_blue',
-  container: 'container',
-  palm: 'palm', pine: 'pine', pine_snow: 'pine_snow', rock: 'rock', sandbags: 'sandbags', lamp: 'lamp',
-};
-const ROOT_NAMES = { pistol: 'Pistol', rifle: 'Rifle', smg: 'SMG', shotgun: 'Shotgun', sniper: 'Sniper', lmg: 'LMG', soldier: 'Soldier',
-  crate: 'Crate', barrel_red: 'BarrelRed', barrel_blue: 'BarrelBlue', container: 'Container', palm: 'Palm', pine: 'Pine', pine_snow: 'PineSnow', rock: 'Rock',
-  sandbags: 'Sandbags', lamp: 'Lamp' };
+const GUNS = ['pistol', 'rifle', 'smg', 'shotgun', 'sniper', 'lmg'];
+const PROPS = ['crate', 'barrel_red', 'barrel_blue', 'container', 'palm', 'pine_snow', 'sandbags', 'lamp', 'car', 'army_crate', 'red_crate', 'ammo_box', 'jerrycan', 'trash_can', 'tyre',
+  'pot', 'keg', 'boulder', 'cliff', 'shrub', 'barrier', 'block', 'aircon', 'utility_box', 'generator', 'propane', 'flood_light', 'pole'];
+const FOLIAGE = new Set(['palm', 'pine_snow', 'shrub']);
+const FILES = { ...Object.fromEntries([...GUNS, ...PROPS, 'crane', 'ship'].map(n => [n, n])), soldier: 'soldier_a', soldier_b: 'soldier_b' };
 
 export const assets = { models: {}, propParts: {}, clips: {} };
 
 // Where things are on each gun, in gun space (-z muzzle, +y up, grip near the origin).
 // left..leftMin is the stretch of handguard the support hand may slide along; butt is grip to shoulder.
+// eject is where brass leaves the gun; reload is how the moving parts travel (see weapons.js).
 export const GUN_POINTS = {
-  pistol: { muzzle: [0, 0.074, -0.18], sightY: 0.098, grip: [0, 0.018, 0.012], left: [0, 0.012, 0.012] },
-  rifle: { muzzle: [0, 0.068, -0.765], sightY: 0.1345, grip: [0, -0.03, 0.012], left: [0, 0.036, -0.32], leftMin: -0.17, butt: 0.3 },
-  smg: { muzzle: [0, 0.068, -0.545], sightY: 0.1365, grip: [0, -0.03, 0.014], left: [0, 0.026, -0.27], leftMin: -0.21, butt: 0.27 },
-  shotgun: { muzzle: [0, 0.08, -0.725], sightY: 0.103, grip: [0, 0.018, 0.085], left: [0, 0.03, -0.34], leftMin: -0.19, butt: 0.37 },
-  sniper: { muzzle: [0, 0.075, -0.91], sightY: 0.142, grip: [0, 0.018, 0.045], left: [0, 0.026, -0.34], leftMin: -0.17, butt: 0.31 },
-  lmg: { muzzle: [0, 0.07, -0.945], sightY: 0.1555, grip: [0, -0.025, 0.03], left: [0, 0.03, -0.36], leftMin: -0.21, butt: 0.34 },
+  pistol: { muzzle: [0, 0.047, -0.176], sightY: 0.069, grip: [0, -0.012, 0.012], left: [0, -0.02, 0.012], eject: [0.012, 0.05, -0.03] },
+  rifle: { muzzle: [0, 0.052, -0.555], sightY: 0.14, grip: [0, -0.03, 0.012], left: [0, 0.028, -0.3], leftMin: -0.2, butt: 0.27, eject: [0.024, 0.05, -0.06] },
+  smg: { muzzle: [0, 0.009, -0.718], sightY: 0.13, grip: [0, -0.03, 0.012], left: [0, -0.06, -0.4], leftMin: -0.4, butt: 0.28, vertical: true, eject: [0.03, 0.03, -0.22] },
+  shotgun: { muzzle: [0, 0.052, -0.74], sightY: 0.09, grip: [0, -0.005, 0.02], left: [0, 0.012, -0.42], leftMin: -0.34, butt: 0.28, eject: [0.024, 0.04, -0.12] },
+  sniper: { muzzle: [0, 0.058, -0.965], sightY: 0.128, grip: [0, 0.0, 0.03], left: [0, 0.015, -0.36], leftMin: -0.24, butt: 0.27, eject: [0.02, 0.055, -0.12] },
+  lmg: { muzzle: [0, 0.084, -0.765], sightY: 0.1852, grip: [0, -0.02, 0.012], left: [0, 0.052, -0.29], leftMin: -0.21, butt: 0.27, eject: [0.02, 0.075, -0.08] },
 };
 const CONTAINER_COLORS = { container_red: 0x9c2f22, container_blue: 0x24528f, container_green: 0x2f6b46, container_orange: 0xc4682a };
 
@@ -35,14 +32,14 @@ export async function loadAssets(onProgress) {
   const total = keys.length + 1;
   await Promise.all([loadTextures().then(() => { done++; onProgress && onProgress(done / total); }), ...keys.map(k => new Promise((res, rej) => {
     loader.load(`assets/${FILES[k]}.glb`, (g) => {
-      let root = g.scene.getObjectByName(ROOT_NAMES[k]) || g.scene;
-      root.removeFromParent();
-      root.position.set(0, 0, 0);
+      const root = g.scene;
+      if (GUN_POINTS[k]) dressGun(root);
       root.traverse(o => {
         if (o.isMesh) {
           o.castShadow = true; o.receiveShadow = true;
           const m = o.material;
           if (m && m.emissiveIntensity > 1) m.toneMapped = false; // glow pops with bloom
+          if (m && m.name.startsWith('w:')) o.material = worldMaterial(m.name.slice(2)); // modelled in Blender, surfaced here
         }
       });
       assets.models[k] = root;
@@ -51,17 +48,21 @@ export async function loadAssets(onProgress) {
       res();
     }, undefined, rej);
   }))]);
-  prepareSoldier(assets.models.soldier);
+  prepareSoldier(assets.models.soldier); prepareSoldier(assets.models.soldier_b);
   // merge props into one geometry per material for instancing
-  for (const k of ['crate', 'barrel_red', 'barrel_blue', 'container', 'palm', 'pine', 'pine_snow', 'rock', 'sandbags', 'lamp']) {
+  for (const k of PROPS) {
     assets.propParts[k] = mergeByMaterial(assets.models[k]);
+    for (const { material: m } of assets.propParts[k]) {
+      if (m.map) m.map.anisotropy = 8;
+      if (FOLIAGE.has(k)) { if (m.alphaMap || m.transparent) { m.transparent = false; m.alphaTest = 0.45; m.side = THREE.DoubleSide; } } else if (!m.name.startsWith('w:') && !m.userData.weathered && m.emissiveIntensity <= 1) { m.userData.weathered = true; weather(m, 'solid', { rust: m.name === 'ContainerPaint' }); }
+    }
   }
   for (const p of assets.propParts.crate) p.material.color.setScalar(1.7); // the scan is nearly black in shade
   // one container model, painted four ways
   for (const [k, c] of Object.entries(CONTAINER_COLORS)) {
     assets.propParts[k] = assets.propParts.container.map(({ material, geometry }) => {
       if (material.name !== 'ContainerPaint') return { material, geometry };
-      const m = material.clone(); m.color.set(c); return { material: m, geometry };
+      const m = weather(material.clone(), 'solid', { rust: true }); m.color.set(c); return { material: m, geometry };
     });
   }
   return assets;
@@ -95,23 +96,45 @@ export function makeGun(id) {
   return g;
 }
 
-// ---------------------------------------------------------------- soldier
-const TEAM_ACCENT = { red: 0xff3a28, blue: 0x3a8cff };
-const teamMats = {};
-function teamMaterial(team, base) {
-  const key = team + base.name;
-  if (!teamMats[key]) {
-    const m = teamMats[key] = base.clone();
-    if (m.name === 'Uniform') m.map = getTexture('camo_' + team);
-    else { m.color.set(TEAM_ACCENT[team]); m.emissive.set(TEAM_ACCENT[team]); m.emissiveIntensity = 0.35; }
+// Glass and the glowing sight picture get materials of their own; the glTF only marks where they go
+let glassMat, reticleMat;
+function dressGun(root) {
+  if (!glassMat) {
+    glassMat = new THREE.MeshStandardMaterial({ color: 0x9fc4cc, roughness: 0.04, metalness: 0.2, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
+    const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+    x.strokeStyle = x.fillStyle = '#fff'; x.lineWidth = 4; x.beginPath(); x.arc(128, 128, 62, 0, 7); x.stroke();
+    for (let i = 0; i < 4; i++) { x.save(); x.translate(128, 128); x.rotate(i * Math.PI / 2); x.fillRect(-2, 52, 4, 20); x.restore(); }
+    x.beginPath(); x.arc(128, 128, 5, 0, 7); x.fill();
+    reticleMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: new THREE.Color(6, 0.5, 0.25), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
   }
-  return teamMats[key];
+  root.traverse(o => {
+    if (!o.isMesh) return; const m = o.material;
+    if (m.name === 'Glass') { o.material = glassMat; o.renderOrder = 1; } else if (m.name === 'Reticle') { o.material = reticleMat; o.renderOrder = 2; }
+    if (/^M4/.test(m.name)) { m.roughness = 1.35; m.color.setScalar(1.25); } // the scan is glossier than parkerised steel
+    if (m.map) m.map.anisotropy = 8;
+  });
+}
+
+// ---------------------------------------------------------------- soldier
+const TEAM_ACCENT = { red: 0xd8301f, blue: 0x2f78e0 }, TEAM_CLOTH = { red: 0x9c4a38, blue: 0x466a9e };
+const teamMats = new Map();
+function teamMaterial(team, base) {
+  const key = team + base.uuid;
+  if (!teamMats.has(key)) {
+    const m = base.clone(); teamMats.set(key, m); m.metalness = 0;
+    if (m.name === 'Accent') { m.color.set(TEAM_ACCENT[team]); m.emissive.set(TEAM_ACCENT[team]); m.emissiveIntensity = 0.12; } else {
+      // the blue channel of the roughness texture says how much of the team colour each texel takes
+      const cloth = { value: new THREE.Color(TEAM_CLOTH[team]) };
+      m.onBeforeCompile = (sh) => { sh.uniforms.uCloth = cloth; sh.fragmentShader = 'uniform vec3 uCloth;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= mix(vec3(1.0), uCloth * 1.5, texture2D(roughnessMap, vRoughnessMapUv).b);'); };
+      m.customProgramCacheKey = () => 'cloth';
+    }
+  }
+  return teamMats.get(key);
 }
 const ARM_BONE = /^(UpperArm|LowerArm|Wrist|Index|Middle|Ring|Pinky|Thumb)/;
 function prepareSoldier(root) {
   root.traverse(o => {
     if (!o.isSkinnedMesh) return;
-    if (['Uniform', 'Gear', 'Pack', 'Skin'].includes(o.material.name)) { o.material.normalMap = getTexture('fabric_n'); o.material.normalScale.setScalar(0.7); }
     // culling uses the bind pose, so leave room for running and falling
     o.computeBoundingSphere(); o.boundingSphere.radius *= 1.8;
     // triangles that belong to the arms, for the first-person view
@@ -121,9 +144,9 @@ function prepareSoldier(root) {
     o.userData.armIndex = out;
   });
 }
-export function makeSoldier(team) {
-  const s = cloneSkinned(assets.models.soldier);
-  s.traverse(o => { if (o.isMesh && (o.material.name === 'Uniform' || o.material.name === 'Accent')) o.material = teamMaterial(team, o.material); });
+export function makeSoldier(team, look = 0) {
+  const s = cloneSkinned(assets.models[look % 2 ? 'soldier_b' : 'soldier']);
+  s.traverse(o => { if (o.isMesh && o.material.name !== 'Skin') o.material = teamMaterial(team, o.material); else if (o.isMesh) o.material.metalness = 0; });
   return s;
 }
 const armGeos = new Map();

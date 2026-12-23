@@ -1,6 +1,6 @@
-// Builds the game's models and textures from CC0 sources.
-// Run with `npm run build:models` (see build.mjs); Poly Haven files are downloaded once into tools/.cache.
-// Sources: Poly Haven (textures, props, two guns), Quaternius "Ultimate Modular Men" (tools/art/Swat.gltf).
+// Builds the surface textures and the simpler props from CC0 Poly Haven scans.
+// Run with `npm run build:models` (see build.mjs); downloads are kept in tools/.cache.
+// Soldiers, guns, skies and the bigger props are built in Blender: see tools/blender.
 // tools/art/fir_branch.png is a flat render of Poly Haven's fir_sapling, used as a branch card.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,48 +11,24 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTTextureWebP, KHRMaterialsEmissiveStrength } from '@gltf-transform/extensions';
-import { dedup, prune, weld, simplify, resample, quantize } from '@gltf-transform/functions';
+import { dedup, prune, weld, simplify, quantize } from '@gltf-transform/functions';
 import { MeshoptSimplifier } from 'meshoptimizer';
+import { phModel, phTexture } from './fetch.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const CACHE = path.join(HERE, '.cache'), ART = path.join(HERE, 'art');
+const ART = path.join(HERE, 'art');
 const PUB = path.join(HERE, '../client/public');
 const OUT = path.join(PUB, 'assets'), TEX = path.join(PUB, 'textures');
-for (const d of [CACHE, OUT, TEX]) fs.mkdirSync(d, { recursive: true });
+for (const d of [OUT, TEX]) fs.mkdirSync(d, { recursive: true });
 await MeshoptSimplifier.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
-
-// ------------------------------------------------------------ downloads
-async function get(url, file) {
-  const f = path.join(CACHE, file);
-  if (!fs.existsSync(f)) {
-    fs.mkdirSync(path.dirname(f), { recursive: true });
-    const r = await fetch(url);
-    if (!r.ok) throw new Error(`${r.status} ${url}`);
-    fs.writeFileSync(f, Buffer.from(await r.arrayBuffer()));
-  }
-  return f;
-}
-const phFiles = async (id) => JSON.parse(fs.readFileSync(await get(`https://api.polyhaven.com/files/${id}`, `${id}.json`)));
-async function phTexture(id, map) {
-  const f = await phFiles(id);
-  return get(f[map]['1k'].jpg.url, `tex/${id}_${map}.jpg`);
-}
-async function phModel(id) {
-  const g = (await phFiles(id)).gltf['1k'].gltf;
-  for (const [k, v] of Object.entries(g.include)) {
-    if (k.includes('..') || path.isAbsolute(k)) throw new Error('unexpected path ' + k);
-    await get(v.url, `mod/${id}/${k}`);
-  }
-  return get(g.url, `mod/${id}/${id}.gltf`);
-}
 
 // ------------------------------------------------------------ world textures
 // name -> Poly Haven id. _c colour, _n normal, _r occlusion/roughness/metalness
 const WORLD = {
-  sand: 'aerial_sand', sandstone: 'sandstone_blocks_08', sandstone2: 'sandstone_blocks_05', plaster: 'worn_plaster_wall',
+  sand: 'aerial_beach_01', gravel: 'coast_sand_01', sandstone: 'sandstone_blocks_08', sandstone2: 'sandstone_blocks_05', plaster: 'worn_plaster_wall',
   wood: 'weathered_brown_planks', concrete: 'concrete_wall_006', brick: 'red_brick_03', metal: 'corrugated_iron_03',
-  snow: 'snow_02', tile: 'clay_roof_tiles_02', asphalt: 'asphalt_snow',
+  snow: 'snow_02', tile: 'clay_roof_tiles_02', asphalt: 'asphalt_snow', bricks: 'damaged_plaster', cliff: 'cliff_side', rockface: 'rock_face_03',
 };
 async function worldTextures() {
   await Promise.all(Object.entries(WORLD).map(async ([name, id]) => {
@@ -62,10 +38,6 @@ async function worldTextures() {
       await sharp(src).resize(1024, 1024).webp({ quality: q }).toFile(path.join(TEX, `${name}_${suffix}.webp`));
     }
   }));
-  // fabric weave for the uniforms
-  await sharp(await phTexture('rough_linen', 'nor_gl')).resize(512, 512).webp({ quality: 80 }).toFile(path.join(TEX, 'fabric_n.webp'));
-  await camo('camo_red', [[122, 40, 32], [84, 24, 22], [150, 74, 54], [48, 22, 20]]);
-  await camo('camo_blue', [[44, 74, 128], [26, 46, 88], [84, 112, 156], [18, 26, 48]]);
 }
 
 // Tileable value noise
@@ -77,20 +49,6 @@ function tileNoise(seed, period) {
     const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), G = (a, b) => g[m(b) * period + m(a)];
     return (G(xi, yi) * (1 - u) + G(xi + 1, yi) * u) * (1 - v) + (G(xi, yi + 1) * (1 - u) + G(xi + 1, yi + 1) * u) * v;
   };
-}
-async function camo(name, cols) {
-  const S = 512, buf = Buffer.alloc(S * S * 3), big = [11, 22, 33].map(s => tileNoise(s, 8)), mid = [44, 55, 66].map(s => tileNoise(s, 24)), fine = tileNoise(77, 256);
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const u = x / S, v = y / S;
-    let c = cols[0];
-    [[1, 0.55], [2, 0.62], [3, 0.66]].forEach(([i, t], k) => {
-      // stretched sideways like printed woodland camouflage
-      if (big[k](u * 8, v * 8) * 0.62 + mid[k](u * 24, v * 24) * 0.38 > t) c = cols[i];
-    });
-    const n = 0.88 + fine(u * 256, v * 256) * 0.24;
-    for (let i = 0; i < 3; i++) buf[(y * S + x) * 3 + i] = Math.min(255, c[i] * n);
-  }
-  await sharp(buf, { raw: { width: S, height: S, channels: 3 } }).webp({ quality: 82 }).toFile(path.join(TEX, name + '.webp'));
 }
 
 // ------------------------------------------------------------ glTF writing
@@ -205,13 +163,6 @@ async function barrels() {
     M.add(place(p.geo, [-c.x, -p.geo.boundingBox.min.y, -c.z]), root); await M.write(file);
   }
 }
-async function rock() {
-  const M = new Model('Rock'), [p] = await phMeshes('namaqualand_boulder_03', () => true, 2400);
-  await phMaterial(M, 'Rock', p.mat, 1024); p.geo.computeBoundingBox();
-  const b = p.geo.boundingBox, s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
-  p.geo.translate(-c.x, -b.min.y - 0.06, -c.z);
-  M.add(place(p.geo, [0, 0, 0], [0, 0, 0], [1.75 / s.x, 0.82 / s.y, 1.8 / s.z]), 'Rock'); await M.write('rock.glb');
-}
 async function desertTree() {
   const M = new Model('Palm'), [p] = await phMeshes('quiver_tree_02', () => true, 6000);
   await phMaterial(M, 'QuiverTree', p.mat, 1024); p.geo.computeBoundingBox();
@@ -222,8 +173,8 @@ async function desertTree() {
   M.add(place(p.geo, [0, 0, 0], [0, 0, 0], [3.3, 3.5, 3.3]), 'QuiverTree'); await M.write('palm.glb');
 }
 function rand(seed) { let s = seed; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
-async function fir(root, file, snowy) {
-  const M = new Model(root), r = rand(9), png = path.join(ART, 'fir_branch.png');
+async function fir() {
+  const M = new Model('PineSnow'), r = rand(9), png = path.join(ART, 'fir_branch.png');
   const green = await sharp(png).modulate({ brightness: 0.62, saturation: 1.1, hue: 28 }).toBuffer();
   const { data, info } = await sharp(green).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const pack = (d) => sharp(d, { raw: info }).resize(256, 512).webp({ quality: 82, alphaQuality: 90 }).toBuffer();
@@ -233,7 +184,6 @@ async function fir(root, file, snowy) {
     for (const [j, v] of [[0, 232], [1, 240], [2, 250]]) white[i + j] = data[i + j] + (v - data[i + j]) * k;
   }
   for (const [name, d] of [['FirNeedles', data], ['FirSnow', white]]) {
-    if (name === 'FirSnow' && !snowy) continue;
     M.material(name, { map: M.doc.createTexture(name).setImage(await pack(d)).setMimeType('image/webp'), alphaTest: 0.35, double: true, rough: 0.85 });
   }
   M.material('Bark', { map: await M.texture('bark', await phTexture('bark_brown_02', 'Diffuse'), 512), normal: await M.texture('bark_n', await phTexture('bark_brown_02', 'nor_gl'), 512), rough: 0.95 });
@@ -257,12 +207,12 @@ async function fir(root, file, snowy) {
         // normals fan outwards from the trunk so the tree shades as one soft volume
         const p = g.attributes.position, nn = g.attributes.normal, v = new THREE.Vector3();
         for (let k = 0; k < p.count; k++) { v.set(p.getX(k), 0.55, p.getZ(k)).normalize(); nn.setXYZ(k, v.x, v.y, v.z); }
-        M.add(g, snowy && roll === 0 ? 'FirSnow' : 'FirNeedles');
+        M.add(g, roll === 0 ? 'FirSnow' : 'FirNeedles');
       }
     }
   }
   const tip = new THREE.PlaneGeometry(0.4, 0.8); tip.translate(0, 5.0, 0); M.add(tip, 'FirNeedles'); M.add(place(tip, [0, 0, 0], [0, Math.PI / 2, 0]), 'FirNeedles');
-  await M.write(file);
+  await M.write('pine_snow.glb');
 }
 async function sandbags() {
   const M = new Model('Sandbags'), r = rand(3);
@@ -343,4 +293,4 @@ async function container() {
   snow.computeVertexNormals(); M.add(snow, 'ContainerSnow');
   await M.write('container.glb');
 }
-export { Model, io, finish, phMeshes, phMaterial, phTexture, mat4, place, boxUV, rbox, rand, tileNoise, ART, OUT, sharp, THREE, mergeGeometries, resample, weld, simplify, MeshoptSimplifier, worldTextures, crate, barrels, rock, desertTree, fir, sandbags, lamp, container };
+export { worldTextures, crate, barrels, desertTree, fir, sandbags, lamp, container };
