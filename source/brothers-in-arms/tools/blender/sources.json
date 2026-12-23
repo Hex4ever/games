@@ -1,0 +1,53 @@
+{
+ "vector": {
+  "base": "https://raw.githubusercontent.com/Haeri/LootyShooty/e3c3f2206bf4d415c940ace36e3e08aa571a4e99/Assets/Models/Vecror/",
+  "files": [
+   "KrissVector_01.fbx",
+   "Textures/KrissVector_01_8-bit_Diffuse.png",
+   "Textures/KrissVector_01_8-bit_Normal.png",
+   "Textures/KrissVector_01_8-bit_OcclusionRoughnessMetallic.png",
+   "Textures/KrissVector_01_Foregrip_16-bit_Normal.png",
+   "Textures/KrissVector_01_Foregrip_8-bit_Diffuse.png",
+   "Textures/KrissVector_01_Foregrip_8-bit_OcclusionRoughnessMetallic.png",
+   "Textures/KrissVector_01_Holosight/KrissVector_01_Holosight_Base_16-bit_Diffuse.png",
+   "Textures/KrissVector_01_Holosight/KrissVector_01_Holosight_Base_8-bit_Normal.png",
+   "Textures/KrissVector_01_Holosight/KrissVector_01_Holosight_Base_8-bit_OcclusionRoughnessMetallic.png",
+   "Textures/KrissVector_01_Holosight/KrissVector_01_Holosight_Dot_8-bit_Diffuse.png",
+   "Textures/KrissVector_01_Holosight/KrissVector_01_Holosight_Glass_8-bit_Diffuse.png",
+   "Textures/KrissVector_01_Magazine_Extended_16-bit_Diffuse.png",
+   "Textures/KrissVector_01_Magazine_Extended_8-bit_Normal.png",
+   "Textures/KrissVector_01_Magazine_Extended_8-bit_OcclusionRoughnessMetallic.png"
+  ]
+ },
+ "m500": {
+  "base": "https://raw.githubusercontent.com/pgrenon1/DesFoisJsuisFache/51aaa3e58d7acd69b17655b2f6660d56c5e08768/Assets/Models/Mossberg/Mossberg500_01.blend/",
+  "files": [
+   "Mossberg500_01.blend",
+   "Mossberg500_01_Textures/Mossberg500_01_8-bit_Diffuse.png",
+   "Mossberg500_01_Textures/Mossberg500_01_8-bit_Normal.png",
+   "Mossberg500_01_Textures/Mossberg500_01_8-bit_OcclusionRoughnessMetallic.png",
+   "Mossberg500_01_Textures/Mossberg500_01_Forend_8-bit_Diffuse.png",
+   "Mossberg500_01_Textures/Mossberg500_01_Forend_8-bit_Normal.png",
+   "Mossberg500_01_Textures/Mossberg500_01_Forend_8-bit_OcclusionRoughnessMetallic.png",
+   "Mossberg500_01_Textures/Mossberg500_01_MagazineTube_8-bit_Diffuse.png",
+   "Mossberg500_01_Textures/Mossberg500_01_MagazineTube_8-bit_Normal.png",
+   "Mossberg500_01_Textures/Mossberg500_01_MagazineTube_8-bit_OcclusionRoughnessMetallic.png",
+   "Mossberg500_01_Textures/Mossberg500_01_Stock_8-bit_Diffuse.png",
+   "Mossberg500_01_Textures/Mossberg500_01_Stock_8-bit_Normal.png",
+   "Mossberg500_01_Textures/Mossberg500_01_Stock_8-bit_OcclusionRoughnessMetallic.png"
+  ]
+ },
+ "m4": {
+  "base": "https://media.githubusercontent.com/media/moyzyy/FirstWave/b4a5a01c1712ccf8b75d03fe864d72d9d77d2dba/assets/models/m4a1/",
+  "files": [
+   "scene.bin",
+   "scene.gltf",
+   "textures/M4-1_baseColor.png",
+   "textures/M4-1_metallicRoughness.png",
+   "textures/M4-1_normal.png",
+   "textures/M4-2_baseColor.png",
+   "textures/M4-2_metallicRoughness.png",
+   "textures/M4-2_normal.png"
+  ]
+ }
+}

@@ -34,6 +34,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 .play.small { font-size: 18px; padding: 12px; }
 .sub { font-size: 13px; opacity: .65; margin-top: 12px; text-align: center; }
 .menu-foot { display: flex; gap: 10px; margin-top: 14px; }
+.credits { margin-left: auto; align-self: center; color: inherit; opacity: .55; font-size: 14px; } .credits:hover { opacity: 1; }
 .ghost { background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.15); color: #ddd; font: 700 14px var(--font); letter-spacing: 2px; padding: 10px 16px; border-radius: 8px; cursor: pointer; }
 .ghost:hover { border-color: var(--gold); color: #fff; }
 

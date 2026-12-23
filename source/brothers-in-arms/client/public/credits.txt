@@ -1,0 +1,36 @@
+BROTHERS IN ARMS: ART AND SOUND CREDITS
+
+SOLDIERS
+"Modern Soldier" (https://sketchfab.com/3d-models/modern-soldier-358b4fb07f0146cb9b9063342db5897a) by Blue Spirit
+(https://sketchfab.com/Blue-Spirit), CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+Simplified, recoloured for each team, emblems removed, and rigged for the game.
+Movement clips: Quaternius, Ultimate Modular Men (CC0), https://quaternius.com
+
+GUNS
+Vanguard AR: "M4A1" (https://sketchfab.com/3d-models/m4a1-33107f38b23c45cc8103768c0e961cdf) by TORI106
+(https://sketchfab.com/TORI106), CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). Simplified, with a new sight.
+Viper SMG, Breacher 12G and the holographic sight: Rajil Jose Macatangay, 3D Model Haven (CC0)
+Thunder LMG: "AKM" by LonesomeDucky, OpenGameArt (CC0), https://opengameart.org/content/akm. Drum magazine added.
+Longshot .338 and M9 Sidearm: Poly Haven (CC0). Scope and fittings reworked for the game.
+
+SCENERY
+Surface textures, skies, crates, barrels, barriers, trees, rocks and most other props: Poly Haven (CC0),
+https://polyhaven.com
+Crane, cargo ship, containers, lamps, sandbags and power poles: modelled for this game.
+
+SOUND
+Gunshots and handling, from Freesound (all CC0):
+  "ak 47 - burst" by ninebilly, https://freesound.org/people/ninebilly/sounds/520935/
+  "AR15 pistol shot" by michorvath, https://freesound.org/people/michorvath/sounds/427598/
+  "9mm pistol shot" by michorvath, https://freesound.org/people/michorvath/sounds/427592/
+  "20 gauge shotgun gunshot" by michorvath, https://freesound.org/people/michorvath/sounds/427595/
+  "Colt SMG - Firing, Handling" by hyperix6, https://freesound.org/people/hyperix6/sounds/676588/
+  "shotgun sounds" by lensflare8642, https://freesound.org/people/lensflare8642/sounds/145209/
+  "Sniper Rifle" by SuperPhat, https://freesound.org/people/SuperPhat/sounds/514228/
+  "AR15 M4 Gun Hardware Magazine Movement Sounds" by jackthemurray, https://freesound.org/people/jackthemurray/sounds/393732/
+  "Dry Fire" by brianhanson2nd, https://freesound.org/people/brianhanson2nd/sounds/171211/
+Footsteps, bullet impacts and falling cases: Kenney, Impact Sounds (CC0), https://kenney.nl
+Wind: "Killiney Hill Storm Floris", Wikimedia Commons (CC0)
+
+SOFTWARE
+three.js (MIT), N8AO by N8python (CC0)

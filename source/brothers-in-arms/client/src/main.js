@@ -6,6 +6,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { N8AOPass } from 'n8ao';
 
 import { MAPS } from '../../shared/maps.js';
 import { WEAPONS, PRIMARIES, RESPAWN_TIME, MAX_HP } from '../../shared/weapons.js';
@@ -15,7 +17,7 @@ import { buildWorld } from './world.js';
 import { LocalPlayer } from './player.js';
 import { WeaponSystem } from './weapons.js';
 import { RemotePlayer } from './remote.js';
-import { Effects } from './effects.js';
+import { Effects, surfaceAt } from './effects.js';
 import { hud, buildLoadout, markLoadout, esc } from './hud.js';
 import * as sfx from './audio.js';
 import { connectGame } from './net.js';
@@ -25,8 +27,8 @@ const $ = (id) => document.getElementById(id);
 // ---------------------------------------------------------------- settings
 const QUALITY = {
   low: { pixelRatio: 0.85, shadows: false, shadowSize: 1024, bloom: false, particles: false, lampLights: 0, smaa: false },
-  medium: { pixelRatio: 1.25, shadows: true, shadowSize: 2048, bloom: true, particles: true, lampLights: 2, smaa: false },
-  high: { pixelRatio: 2, shadows: true, shadowSize: 4096, bloom: true, particles: true, lampLights: 6, smaa: true },
+  medium: { pixelRatio: 1.25, shadows: true, shadowSize: 2048, bloom: true, particles: true, lampLights: 2, smaa: true, ao: 'Performance' },
+  high: { pixelRatio: 2, shadows: true, shadowSize: 4096, bloom: true, particles: true, lampLights: 6, smaa: true, ao: 'Medium' },
 };
 const settings = Object.assign({ quality: 'medium', sens: 1, fov: 90, vol: 0.7, name: '', room: '', team: 'auto', bots: 4, primary: 'rifle' },
   JSON.parse(localStorage.getItem('bia-settings') || '{}'));
@@ -42,8 +44,8 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.pixelRatio));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.6;
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
@@ -53,15 +55,35 @@ scene.add(camera);
 const weapons = new WeaponSystem();
 let effects;
 
+// Final look: gentle contrast, warm light against cool shade, a vignette and fine grain
+const GRADE = {
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uHurt: { value: 0 }, uWarm: { value: 1 } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uHurt, uWarm; varying vec2 vUv;
+    void main() {
+      vec3 c = texture2D(tDiffuse, vUv).rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); vec2 q = vUv - 0.5; float r = dot(q, q);
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.35);
+      c += mix(vec3(-0.012, 0.0, 0.02), vec3(0.022, 0.008, -0.018) * uWarm, smoothstep(0.1, 0.75, l));
+      c = mix(vec3(l), c, 1.0 - 0.6 * uHurt);
+      c *= 1.0 - r * 0.45; c = mix(vec3(dot(c, vec3(0.333))), c, 1.12); c = mix(c, vec3(0.35, 0.0, 0.0), uHurt * smoothstep(0.08, 0.5, r) * 0.7);
+      c += (fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61.7, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012;
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+};
 let composer = null;
 function setupComposer() {
   if (!quality.bloom) { composer = null; return; }
   composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
+  if (quality.ao) { // draws the scene itself, then darkens creases and contacts
+    const ao = new N8AOPass(scene, camera, innerWidth, innerHeight);
+    ao.setQualityMode(quality.ao); Object.assign(ao.configuration, { aoRadius: 1.6, distanceFalloff: 0.8, intensity: 3.2, halfRes: quality.ao === 'Performance', gammaCorrection: false, transparencyAware: false });
+    ao.configuration.color.set(0x0a0604); composer.addPass(ao);
+  } else composer.addPass(new RenderPass(scene, camera));
   const vm = new RenderPass(weapons.scene, weapons.camera); vm.clear = false; vm.clearDepth = true;
   composer.addPass(vm); G.vmPass = vm;
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.4, 5.0));
   composer.addPass(new OutputPass());
+  composer.addPass(G.grade = new ShaderPass(GRADE));
   if (quality.smaa) composer.addPass(new SMAAPass());
 }
 
@@ -93,6 +115,10 @@ const player = new LocalPlayer(camera);
 (async function boot() {
   await loadAssets(p => { $('loadbar').style.width = Math.round(p * 90) + '%'; });
   effects = new Effects(scene);
+  weapons.onEject = (id) => { // empty case: out of the breech, onto the floor, with a tinkle
+    const e = weapons.ejection(camera), snow = G.map.theme === 'snow', big = id === 'sniper' || id === 'shotgun';
+    effects.shell(e.pos, e.dir.multiplyScalar(1.6 + Math.random() * 1.1).add(player.vel), player.feet.y, { long: big ? 0.07 : id === 'pistol' ? 0.022 : 0.042, red: id === 'shotgun' }, (p) => sfx.playBrass(0, snow && groundAt(p) === 'snow'));
+  };
   setupComposer();
   G.gunImages = renderGunThumbnails();
   loadMap('dune');
@@ -131,7 +157,7 @@ function loadMap(id) {
   if (G.mapId === id && G.world) return;
   if (G.world) { scene.remove(G.world.group); G.world.dispose(); }
   effects && effects.clear();
-  G.mapId = id; G.map = MAPS[id];
+  G.mapId = id; G.map = MAPS[id]; effects && effects.setTheme(G.map.theme);
   G.world = buildWorld(G.map, renderer, quality);
   scene.add(G.world.group);
   scene.fog = G.world.fog;
@@ -317,6 +343,16 @@ function onSpawned(m) {
   }
 }
 
+// what is underfoot, for steps and falling brass
+function groundAt(p) {
+  const m = G.map, snow = m.theme === 'snow', inside = m.buildings.some(b => Math.abs(p.x - b.x) < b.w / 2 && Math.abs(p.z - b.z) < b.d / 2);
+  if (p.y > 0.12 && m.ramps.some(r => Math.hypot(p.x - r.x, p.z - r.z) < r.len + 1.5)) return 'boards';
+  if (inside || p.y > 0.3 || m.paving.some(([k, x, z, w, d]) => k !== 'gravel' && Math.abs(p.x - x) < w / 2 - 1 && Math.abs(p.z - z) < d / 2 - 1)) return 'stone';
+  return snow ? 'snow' : 'sand';
+}
+const IMPACT_SOUND = { snow: 'soft' };
+function strike(h) { const s = surfaceAt(G.map, h.point); effects.impact(h.point, h.normal, s); sfx.playImpact(IMPACT_SOUND[s] || s, h.point); }
+
 const _ray = new THREE.Ray();
 function worldRay(o, d, max = 500) {
   _ray.origin.copy(o); _ray.direction.copy(d);
@@ -336,7 +372,11 @@ function onRemoteFire(m) {
   const muzzle = r.muzzle();
   r.recoil = 1;
   sfx.playGun(m.w, muzzle, false);
-  effects.muzzleFlash(muzzle);
+  effects.muzzleFlash(muzzle, d, { power: m.w === 'shotgun' || m.w === 'sniper' ? 1.5 : 1, quiet: m.w === 'smg' });
+  if (r.team !== G.myTeam && G.alive) { // rounds that pass close by crack
+    const rel = camera.position.clone().sub(o), along = rel.dot(d);
+    if (along > 3) { const near = o.clone().addScaledVector(d, along), miss = near.distanceTo(camera.position); if (miss < 3.5 && !(m.e && m.e < along)) sfx.playWhizz(near, 1 - miss / 4.5); }
+  }
   if (r.team !== G.myTeam && m.w !== 'smg') G.enemyPings.set(m.id, performance.now());
   const pellets = m.w === 'shotgun' ? 5 : 1;
   for (let i = 0; i < pellets; i++) {
@@ -346,10 +386,10 @@ function onRemoteFire(m) {
     if (m.e) end = o.clone().addScaledVector(dd, m.e);
     else {
       const h = worldRay(o, dd, WEAPONS[m.w].range);
-      if (h) { end = h.point; if (i === 0) effects.impact(h.point, h.normal, G.map.theme === 'snow' ? 'snow' : 'wall'); }
+      if (h) { end = h.point; if (i < 2) strike(h); }
       else end = o.clone().addScaledVector(dd, 120);
     }
-    effects.tracer(muzzle, end, r.team === 'red' ? 0xffb38a : 0xbcd8ff);
+    effects.tracer(muzzle, end, pellets > 1);
   }
 }
 
@@ -357,7 +397,7 @@ function onHit(m) {
   if (m.by === G.myId) {
     // confirmed hit on someone else
     const t = G.remotes.get(m.target);
-    if (t) effects.blood(t.pos.clone().add(new THREE.Vector3(0, m.head ? 1.65 : 1.15, 0)), t.team);
+    if (t) effects.blood(t.pos.clone().add(new THREE.Vector3(0, (m.head ? 1.65 : 1.2) - t.crouch * 0.4, 0)), camera.getWorldDirection(new THREE.Vector3()), m.head);
     if (m.hp > 0) { hud.hitmarker(m.head, false); sfx.playHitmarker(m.head, false); }
   }
   if (m.target === G.myId) {
@@ -385,7 +425,7 @@ function onKill(m) {
   const vr = G.remotes.get(m.victim);
   if (vr) {
     vr.alive = false; vr.diedAt = performance.now();
-    effects.explosionRing(vr.pos.clone().add(new THREE.Vector3(0, 1, 0)), vr.team === 'red' ? 0xff5040 : 0x4080ff);
+    effects.blood(vr.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), null, true);
   }
   if (m.victim === G.myId) {
     G.alive = false; G.diedAt = performance.now(); G.killer = killer && m.killer !== G.myId ? killer : null;
@@ -552,11 +592,11 @@ function shoot() {
       const k = target.id + (head ? 'h' : 'b');
       const e = hits.get(k) || { id: target.id, head, n: 0 };
       e.n++; hits.set(k, e);
-    } else if (wh) effects.impact(wh.point, wh.normal, G.map.theme === 'snow' ? 'snow' : 'wall');
+    } else if (wh) strike(wh);
     if (i === 0) firstEnd = best;
-    if (i < 4) effects.tracer(muzzle, end, 0xffe2a8);
+    if (i < 4) effects.tracer(muzzle, end, wd.pellets > 1);
   }
-  effects.muzzleFlash(muzzle);
+  effects.muzzleFlash(muzzle, fwd, { first: true, quiet: wd.id === 'smg' });
   send({ t: 'fire', w: weapons.current, o: [o.x, o.y, o.z].map(v => +v.toFixed(2)), d: [fwd.x, fwd.y, fwd.z].map(v => +v.toFixed(3)),
     e: hits.size ? +firstEnd.toFixed(1) : undefined, hits: [...hits.values()] });
   // recoil
@@ -644,12 +684,17 @@ function loop() {
     if (!canMove) player.keys = {};
     player.update(dt, G.octree, { ads: weapons.ads > 0.5 }, WEAPONS[weapons.current].speed);
     player.updateCamera(dt);
-    if (player.stepped) { player.stepped = false; sfx.playStep(null, G.map.theme === 'snow', player.sprinting ? 0.14 : 0.09); }
+    if (player.stepped) { player.stepped = false; sfx.playStep(null, groundAt(player.feet), player.sprinting ? 0.14 : 0.09); }
     if (player.jumped) { player.jumped = false; }
-    if (player.landed > 0.5 && !G._landPlayed) { sfx.playJumpLand(); G._landPlayed = true; } else if (player.landed < 0.1) G._landPlayed = false;
+    if (player.landed > 0.5 && !G._landPlayed) { sfx.playJumpLand(groundAt(player.feet)); G._landPlayed = true; } else if (player.landed < 0.1) G._landPlayed = false;
     if (weapons.tryFire(dt, G.triggerDown && G.locked, true)) shoot();
     const scoped = weapons.def.scope && weapons.ads > 0.85;
     weapons.update(dt, player, G.mouseDX, G.mouseDY, scoped);
+    // the gun in hand darkens in the shade like everything else
+    if ((G.litT = (G.litT || 0) - dt) <= 0) { G.litT = 0.12; G.lit = worldRay(camera.position, G.world.sunDir, 160) ? 0.06 : 1; }
+    weapons.setLight(G.world.sunDir, G.world.sunColor, G.world.sunI, camera, G.lit, dt);
+    const roof = G.map.buildings.some(b => Math.abs(camera.position.x - b.x) < b.w / 2 && Math.abs(camera.position.z - b.z) < b.d / 2 && camera.position.y < b.h);
+    weapons.scene.environmentIntensity = THREE.MathUtils.damp(weapons.scene.environmentIntensity, G.world.envIntensity * (roof ? 0.5 : 1), 6, dt);
     hud.scope(scoped);
     // fov
     const targetFov = settings.fov / THREE.MathUtils.lerp(1, weapons.def.zoom, weapons.ads) + (player.sprinting ? 4 : 0) + (player.slideT > 0 ? 6 : 0);
@@ -683,7 +728,7 @@ function loop() {
     r.update(dt, renderTime, camera);
     if (r.alive && r.speed > 3.5) {
       const d = r.pos.distanceTo(camera.position);
-      if (d < 28 && now - r.lastStep > 340) { r.lastStep = now; sfx.playStep(r.pos.clone(), G.map.theme === 'snow', 0.18); }
+      if (d < 28 && now - r.lastStep > 340) { r.lastStep = now; sfx.playStep(r.pos.clone(), groundAt(r.pos), 0.22); }
     }
   }
   effects.update(dt);
@@ -718,7 +763,7 @@ function loop() {
 function render() {
   weapons.camera.aspect = camera.aspect;
   if (G.vmPass) G.vmPass.enabled = G.state === 'game' && G.alive;
-  if (composer) composer.render();
+  if (composer) { G.grade.uniforms.uTime.value = performance.now() / 1000; G.grade.uniforms.uWarm.value = G.map?.theme === 'snow' ? 0.5 : 1; G.grade.uniforms.uHurt.value = G.state === 'game' && G.alive ? Math.max(0, 1 - G.hp / 45) * 0.8 : 0; composer.render(); }
   else {
     renderer.autoClear = true;
     renderer.render(scene, camera);
@@ -731,4 +776,4 @@ function render() {
 }
 
 // expose for debugging / automated tests
-window.__bia = { RemotePlayer, render, G, player, weapons, camera, renderer, scene, loadMap, THREE };
+window.__bia = { RemotePlayer, render, strike, worldRay, effects: () => effects, G, player, weapons, camera, renderer, scene, loadMap, THREE };
