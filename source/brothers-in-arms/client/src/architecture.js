@@ -195,7 +195,8 @@ function harborTrim(map, P) {
 
 export function addArchitecture(map, group) {
   const P = new Parts();
-  trimBuildings(map, P); stairs(map, P);
-  (map.theme === 'desert' ? citadel : harborTrim)(map, P);
+  if (map.theme !== 'city') trimBuildings(map, P); // city.js does its own
+  stairs(map, P);
+  if (map.theme === 'desert') citadel(map, P); else if (map.theme === 'snow') harborTrim(map, P);
   P.meshes(group);
 }

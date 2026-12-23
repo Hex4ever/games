@@ -1,4 +1,4 @@
-:root { --red: #e5483b; --blue: #3c7cf0; --gold: #ffcf4a; --ui: rgba(10, 14, 20, 0.72); --font: 'Rajdhani', 'Segoe UI', Arial, sans-serif; }
+:root { --red: #e5483b; --blue: #3c7cf0; --gold: #ff8a5c; --teal: #58d3c4; --ui: rgba(9, 13, 20, 0.78); --font: 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif; --head: 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: var(--font); color: #fff; user-select: none; }
 #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
@@ -10,14 +10,14 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 #loading .bar { width: 340px; height: 6px; background: #222; border-radius: 3px; margin-top: 28px; overflow: hidden; }
 #loadbar { height: 100%; width: 0; background: linear-gradient(90deg, var(--red), var(--gold), var(--blue)); transition: width .2s; }
 .hint { margin-top: 12px; opacity: .6; letter-spacing: 2px; font-size: 14px; }
-.logo { font-family: 'Black Ops One', var(--font); font-size: 46px; letter-spacing: 3px; text-shadow: 0 4px 24px rgba(0,0,0,.8); }
+.logo { font-family: var(--head); font-size: 52px; font-weight: 800; font-style: italic; letter-spacing: 1px; text-shadow: 0 4px 24px rgba(0,0,0,.8); }
 .logo .in { color: #ddd; font-size: .6em; vertical-align: middle; }
-.logo.big { font-size: 64px; }
+.logo.big { font-size: 92px; line-height: 1; }
 
 #menu { background: linear-gradient(90deg, rgba(0,0,0,.75) 0%, rgba(0,0,0,.25) 55%, rgba(0,0,0,0) 100%); justify-content: center; align-items: flex-start; padding-left: 7vw; }
 .menu-inner { max-width: 640px; } .logo { white-space: nowrap; }
 .tagline { letter-spacing: 4px; font-weight: 600; opacity: .85; margin: 4px 0 26px 4px; font-size: 15px; }
-.panel { background: var(--ui); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.08); border-radius: 14px; padding: 24px 26px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.panel { background: var(--ui); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.08); border-radius: 4px; border-left: 2px solid var(--teal); padding: 24px 26px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
 .panel label { display: block; font-weight: 700; letter-spacing: 2px; font-size: 13px; opacity: .95; margin-bottom: 14px; }
 .panel input:not([type=range]) { display: block; width: 100%; margin-top: 6px; padding: 12px 14px; border-radius: 8px; border: 1px solid rgba(255,255,255,.15); background: rgba(0,0,0,.35); color: #fff; font: 600 18px var(--font); outline: none; }
 .panel input:focus { border-color: var(--gold); }
@@ -28,8 +28,8 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 .seg button { border: 0; background: transparent; color: #bbb; font: 700 15px var(--font); letter-spacing: 1px; padding: 7px 14px; border-radius: 6px; cursor: pointer; }
 .seg button.active { background: #fff; color: #111; }
 .seg button.t-red.active { background: var(--red); color: #fff; } .seg button.t-blue.active { background: var(--blue); color: #fff; }
-.play { width: 100%; margin-top: 8px; padding: 16px; border: 0; border-radius: 10px; cursor: pointer; font: 700 24px 'Black Ops One', var(--font); letter-spacing: 4px; color: #1b1300;
-  background: linear-gradient(180deg, #ffd860, #f0a81c); box-shadow: 0 6px 24px rgba(240,168,28,.35); transition: transform .1s, filter .1s; }
+.play { width: 100%; margin-top: 8px; padding: 16px; border: 0; border-radius: 4px; cursor: pointer; font: 700 24px var(--head); letter-spacing: 5px; color: #fff;
+  background: linear-gradient(90deg, #ff5a3c, #ff8a5c); box-shadow: 0 8px 30px rgba(255,90,60,.35); transition: transform .1s, filter .1s; }
 .play:hover { transform: translateY(-2px); filter: brightness(1.08); }
 .play.small { font-size: 18px; padding: 12px; }
 .sub { font-size: 13px; opacity: .65; margin-top: 12px; text-align: center; }
@@ -40,7 +40,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 
 .modal { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 30; background: rgba(0,0,0,.55); }
 .modal .panel { width: 440px; }
-.modal h2 { font-family: 'Black Ops One', var(--font); letter-spacing: 3px; margin-bottom: 16px; font-weight: 400; }
+.modal h2 { font-family: var(--head); letter-spacing: 3px; margin-bottom: 16px; font-weight: 400; }
 .keys { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
 .keys td { padding: 6px 4px; border-bottom: 1px solid rgba(255,255,255,.08); font-weight: 600; }
 .keys td:first-child { color: var(--gold); width: 45%; }
@@ -50,11 +50,11 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 .loadout-inner { width: min(1100px, 94vw); text-align: center; }
 #deathInfo { font-size: 22px; font-weight: 700; letter-spacing: 1px; margin-bottom: 8px; min-height: 30px; }
 #deathInfo .killer { font-size: 30px; }
-.loadout-inner h2 { font-family: 'Black Ops One'; font-weight: 400; letter-spacing: 4px; margin: 6px 0 18px; font-size: 30px; }
+.loadout-inner h2 { font-family: var(--head); font-weight: 400; letter-spacing: 4px; margin: 6px 0 18px; font-size: 30px; }
 #guns { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
-.gun { background: var(--ui); border: 2px solid rgba(255,255,255,.08); border-radius: 12px; padding: 12px; cursor: pointer; transition: transform .12s, border-color .12s; text-align: left; position: relative; }
+.gun { background: var(--ui); border: 2px solid rgba(255,255,255,.08); border-radius: 4px; padding: 12px; cursor: pointer; transition: transform .12s, border-color .12s; text-align: left; position: relative; }
 .gun:hover { transform: translateY(-4px); border-color: rgba(255,255,255,.35); }
-.gun.sel { border-color: var(--gold); box-shadow: 0 0 24px rgba(255,207,74,.35); }
+.gun.sel { border-color: var(--gold); box-shadow: 0 0 24px rgba(255,138,92,.35); }
 .gun .key { position: absolute; top: 8px; right: 10px; opacity: .5; font-weight: 700; }
 .gun img { width: 100%; height: 92px; object-fit: contain; display: block; margin-bottom: 6px; filter: drop-shadow(0 6px 8px rgba(0,0,0,.6)); }
 .gun .gname { font-weight: 700; font-size: 18px; letter-spacing: 1px; }
@@ -67,27 +67,28 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 #respawnTimer { font-size: 22px; font-weight: 700; min-width: 180px; }
 
 /* HUD */
-#hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
-#topbar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: stretch; gap: 0; }
-.tscore { width: 90px; display: flex; align-items: center; justify-content: center; font: 400 38px 'Black Ops One', var(--font); }
-.tscore.red { background: linear-gradient(90deg, transparent, rgba(229,72,59,.85)); color: #fff; border-radius: 10px 0 0 10px; }
-.tscore.blue { background: linear-gradient(270deg, transparent, rgba(60,124,240,.85)); color: #fff; border-radius: 0 10px 10px 0; }
-.timer { background: rgba(0,0,0,.65); padding: 4px 22px; text-align: center; }
-#timer { font: 700 34px var(--font); letter-spacing: 2px; line-height: 1.1; }
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; text-shadow: 0 1px 6px rgba(0,0,0,.65); }
+#hud::before { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(4,8,12,.5), transparent 20%), linear-gradient(180deg, rgba(4,8,12,.38), transparent 15%); }
+#compass { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 456px; height: 34px; }
+#topbar { position: absolute; top: 48px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; }
+.tscore { min-width: 46px; text-align: center; font: 700 32px/1 var(--head); color: #fff; padding-bottom: 5px; border-bottom: 3px solid; }
+.tscore.red { border-color: var(--red); } .tscore.blue { border-color: var(--blue); } .tscore span { color: #fff; }
+.timer { text-align: center; min-width: 96px; }
+#timer { font: 600 30px/1 var(--font); letter-spacing: 2px; }
 #timer.low { color: #ff5a4a; animation: pulse 1s infinite; }
-#mapName { font-size: 11px; letter-spacing: 3px; opacity: .7; }
+#mapName { font-size: 11px; font-weight: 600; letter-spacing: 3px; opacity: .75; margin-top: 3px; white-space: nowrap; }
 @keyframes pulse { 50% { opacity: .5; } }
-#minimap { position: absolute; top: 14px; left: 14px; width: 190px; height: 190px; border-radius: 50%; background: rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.2); }
+#minimap { position: absolute; top: 20px; left: 22px; width: 176px; height: 176px; background: rgba(6,10,14,.5); border-left: 2px solid var(--teal); }
 #killfeed { position: absolute; top: 14px; right: 14px; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
-.kf { background: rgba(0,0,0,.55); padding: 5px 12px; border-radius: 6px; font-weight: 700; font-size: 16px; animation: kfin .25s ease-out; display: flex; gap: 8px; align-items: center; }
-.kf.me { border: 1px solid var(--gold); }
+.kf { background: rgba(6,10,14,.5); padding: 4px 12px; border-right: 2px solid rgba(255,255,255,.4); letter-spacing: 1px; font-weight: 700; font-size: 16px; animation: kfin .25s ease-out; display: flex; gap: 8px; align-items: center; }
+.kf.me { border-color: var(--gold); background: rgba(255,110,70,.22); }
 .kf .w { opacity: .75; font-size: 13px; letter-spacing: 1px; }
 .kf .hs { color: var(--gold); font-size: 13px; }
 @keyframes kfin { from { transform: translateX(40px); opacity: 0; } }
 #crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
 #crosshair i { position: absolute; background: #fff; box-shadow: 0 0 2px #000, 0 0 1px #000; }
-#crosshair .l, #crosshair .r { width: 10px; height: 2px; top: -1px; }
-#crosshair .t, #crosshair .b { width: 2px; height: 10px; left: -1px; }
+#crosshair .l, #crosshair .r { width: 9px; height: 1.5px; top: -.75px; }
+#crosshair .t, #crosshair .b { width: 1.5px; height: 9px; left: -.75px; }
 #crosshair .dot { width: 3px; height: 3px; left: -1.5px; top: -1.5px; border-radius: 50%; }
 #hitmarker { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; opacity: 0;
   background: linear-gradient(45deg, transparent 46%, #fff 46%, #fff 54%, transparent 54%), linear-gradient(-45deg, transparent 46%, #fff 46%, #fff 54%, transparent 54%);
@@ -103,23 +104,26 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 .dd { position: absolute; width: 220px; height: 220px; left: -110px; top: -110px; border-radius: 50%; border-top: 6px solid rgba(255,40,30,.85); animation: ddfade 1.2s forwards; -webkit-mask: linear-gradient(90deg, transparent 35%, #000 45%, #000 55%, transparent 65%); }
 @keyframes ddfade { to { opacity: 0; } }
 #vignette { position: absolute; inset: 0; background: radial-gradient(circle, transparent 50%, rgba(160,0,0,.75)); opacity: 0; transition: opacity .2s; }
-#center-msg { position: absolute; top: 28%; width: 100%; text-align: center; font: 400 34px 'Black Ops One', var(--font); letter-spacing: 3px; text-shadow: 0 3px 12px #000; }
-#streak { position: absolute; top: 20%; width: 100%; text-align: center; font: 400 44px 'Black Ops One', var(--font); color: var(--gold); text-shadow: 0 0 20px rgba(255,180,0,.6), 0 3px 10px #000; opacity: 0; }
+#center-msg { position: absolute; top: 28%; width: 100%; text-align: center; font: 700 34px var(--head); letter-spacing: 3px; text-shadow: 0 3px 12px #000; }
+#streak { position: absolute; top: 20%; width: 100%; text-align: center; font: 700 44px var(--head); color: var(--gold); text-shadow: 0 0 20px rgba(255,180,0,.6), 0 3px 10px #000; opacity: 0; }
 #streak.show { animation: streak 2s ease-out; }
 @keyframes streak { 0% { opacity: 0; transform: scale(2); } 15% { opacity: 1; transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
-#health { position: absolute; left: 24px; bottom: 24px; display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,.55); padding: 10px 16px; border-radius: 10px; }
-.hp-label { font-weight: 700; letter-spacing: 2px; opacity: .7; }
-.hp-bar { width: 220px; height: 12px; background: rgba(255,255,255,.12); border-radius: 6px; overflow: hidden; transform: skewX(-15deg); }
-#hpfill { height: 100%; width: 100%; background: linear-gradient(90deg, #5fe07a, #b8ff8a); transition: width .15s; }
-#hpfill.low { background: linear-gradient(90deg, #ff3b2f, #ff8a5c); }
-#hpnum { font: 700 28px var(--font); width: 48px; text-align: right; }
-#ammo { position: absolute; right: 24px; bottom: 24px; text-align: right; background: rgba(0,0,0,.55); padding: 10px 18px; border-radius: 10px; }
-#wname { font-weight: 700; letter-spacing: 2px; opacity: .8; font-size: 14px; }
-#mag { font: 700 46px var(--font); } #mag.low { color: #ff5a4a; }
-.sep { opacity: .4; margin: 0 4px; font-size: 26px; } #magmax { font: 600 24px var(--font); opacity: .6; }
-#reloadHint { font-size: 12px; letter-spacing: 2px; color: var(--gold); opacity: 0; }
+#down { position: absolute; top: 60%; width: 100%; text-align: center; opacity: 0; font: 600 20px var(--font); letter-spacing: 2px; }
+#down b { font-weight: 700; font-size: 26px; letter-spacing: 5px; display: block; } #down span { opacity: .8; } #down em { font-style: normal; font-weight: 700; color: var(--teal); margin-left: 12px; }
+#down.head b { color: var(--gold); } #down.show { animation: down 1.7s ease-out; }
+@keyframes down { 0% { opacity: 0; transform: translateY(10px); letter-spacing: 8px; } 10% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; } }
+#health { position: absolute; left: 26px; bottom: 24px; display: flex; align-items: flex-end; gap: 14px; }
+#hpnum { font: 700 64px/.8 var(--font); min-width: 88px; }
+.hp-label { font-weight: 600; font-size: 13px; letter-spacing: 3px; opacity: .75; margin-bottom: 7px; }
+#hpfill { display: flex; gap: 3px; } #hpfill i { width: 17px; height: 6px; background: rgba(255,255,255,.2); } #hpfill i.on { background: #fff; }
+#health.low #hpnum { color: #ff5a4a; } #health.low #hpfill i.on { background: #ff5a4a; }
+#ammo { position: absolute; right: 26px; bottom: 24px; text-align: right; }
+#ammo .count { line-height: .8; } #mag { font: 700 76px/.8 var(--font); } .sep { opacity: .5; margin: 0 6px; font-size: 26px; } #magmax { font: 600 28px var(--font); opacity: .75; }
+#rounds { display: flex; justify-content: flex-end; gap: 2px; margin: 12px 0 8px; } #rounds i { width: 3px; height: 9px; background: rgba(255,255,255,.2); } #rounds i.on { background: #fff; } #ammo.low #rounds i.on, #mag.low { background: #ff5a4a; } #mag.low { background: none; color: #ff5a4a; }
+#wname { font-weight: 700; letter-spacing: 3px; font-size: 18px; color: var(--teal); } #sidearm { font-weight: 600; letter-spacing: 2px; font-size: 13px; opacity: .65; white-space: pre; }
+#reloadHint { font-size: 14px; font-weight: 700; letter-spacing: 3px; color: var(--gold); opacity: 0; margin-bottom: 12px; }
 #reloadHint.show { opacity: 1; animation: pulse 1s infinite; }
-#chat { position: absolute; left: 24px; bottom: 90px; width: 380px; }
+#chat { position: absolute; left: 26px; bottom: 104px; width: 380px; }
 #chatlog { display: flex; flex-direction: column; gap: 2px; font-weight: 600; font-size: 15px; text-shadow: 0 1px 3px #000; }
 #chatlog div { animation: chatfade 9s forwards; } #chat.open #chatlog div { animation: none; opacity: 1; }
 @keyframes chatfade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
@@ -127,19 +131,19 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 #spawnprot { position: absolute; bottom: 120px; width: 100%; text-align: center; letter-spacing: 3px; font-weight: 700; color: #9fd8ff; }
 
 #scoreboard { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 15; display: flex; gap: 16px; pointer-events: none; }
-.sb-team { width: 420px; background: rgba(8,10,14,.85); border-radius: 12px; overflow: hidden; }
-.sb-head { padding: 12px 16px; display: flex; justify-content: space-between; font: 400 26px 'Black Ops One', var(--font); }
+.sb-team { width: 420px; background: rgba(8,10,14,.85); border-radius: 4px; overflow: hidden; }
+.sb-head { padding: 12px 16px; display: flex; justify-content: space-between; font: 700 26px var(--head); }
 .sb-team.red .sb-head { background: linear-gradient(90deg, var(--red), #8c241c); }
 .sb-team.blue .sb-head { background: linear-gradient(90deg, var(--blue), #1e3f80); }
 .sb-row { display: grid; grid-template-columns: 1fr 50px 50px 56px; padding: 7px 16px; font-weight: 600; font-size: 16px; border-bottom: 1px solid rgba(255,255,255,.05); }
 .sb-row.hdr { opacity: .55; font-size: 12px; letter-spacing: 2px; }
-.sb-row.me { background: rgba(255,207,74,.15); }
+.sb-row.me { background: rgba(255,138,92,.15); }
 .sb-row.dead { opacity: .5; }
 .bot { font-size: 10px; background: rgba(255,255,255,.15); padding: 1px 5px; border-radius: 3px; margin-left: 6px; vertical-align: middle; }
 
 #endscreen { flex-direction: column; background: radial-gradient(circle, rgba(0,0,0,.5), rgba(0,0,0,.9)); }
-#endscreen .result { font: 400 80px 'Black Ops One', var(--font); letter-spacing: 6px; text-shadow: 0 6px 30px rgba(0,0,0,.8); }
-#endscreen .final { font: 400 42px 'Black Ops One'; margin: 6px 0 14px; }
+#endscreen .result { font: 700 80px var(--head); letter-spacing: 6px; text-shadow: 0 6px 30px rgba(0,0,0,.8); }
+#endscreen .final { font: 700 42px var(--head); margin: 6px 0 14px; }
 #endscreen .mvp { font-size: 22px; font-weight: 700; margin-bottom: 18px; color: var(--gold); }
 #endscreen .next { opacity: .7; letter-spacing: 2px; margin-top: 16px; }
 #clickToPlay { position: fixed; left: 50%; top: 60%; transform: translateX(-50%); z-index: 12; background: rgba(0,0,0,.6); padding: 12px 26px; border-radius: 8px; letter-spacing: 3px; font-weight: 700; cursor: pointer; }

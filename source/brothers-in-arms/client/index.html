@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Brothers in Arms</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Black+Ops+One&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,700;1,800&family=Barlow:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./src/style.css" />
 </head>
 <body>
@@ -43,7 +43,7 @@
       </div>
       <div class="row">
         <div class="lbl">STARTING MAP <span style="opacity:.5;font-weight:600">(new rooms)</span></div>
-        <div class="seg" id="mapSeg"><button data-v="dune" class="active">DUNE CITADEL</button><button data-v="harbor">FROSTBITE HARBOR</button></div>
+        <div class="seg" id="mapSeg"><button data-v="avenue" class="active">SUNSET AVENUE</button><button data-v="dune">DUNE CITADEL</button><button data-v="harbor">FROSTBITE HARBOR</button></div>
       </div>
       <button id="play" class="play">DEPLOY</button>
       <div class="sub">Share the room code with friends so you all land in the same battle.</div>
@@ -93,6 +93,7 @@
     <div class="timer"><div id="timer">10:00</div><div id="mapName">DUNE CITADEL</div></div>
     <div class="tscore blue"><span id="scoreBlue">0</span></div>
   </div>
+  <canvas id="compass" width="760" height="56"></canvas>
   <canvas id="minimap" width="200" height="200"></canvas>
   <div id="killfeed"></div>
   <div id="crosshair"><i class="l"></i><i class="r"></i><i class="t"></i><i class="b"></i><i class="dot"></i></div>
@@ -102,8 +103,9 @@
   <div id="vignette"></div>
   <div id="center-msg"></div>
   <div id="streak"></div>
-  <div id="health"><div class="hp-label">HP</div><div class="hp-bar"><div id="hpfill"></div></div><div id="hpnum">100</div></div>
-  <div id="ammo"><div id="wname">VANGUARD AR</div><div><span id="mag">30</span><span class="sep">/</span><span id="magmax">30</span></div><div id="reloadHint">PRESS R TO RELOAD</div></div>
+  <div id="down"></div>
+  <div id="health"><div id="hpnum">100</div><div class="side"><div class="hp-label">HEALTH</div><div id="hpfill"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+  <div id="ammo"><div id="reloadHint">R &nbsp;RELOAD</div><div class="count"><span id="mag">30</span><span class="sep">/</span><span id="magmax">30</span></div><div id="rounds"></div><div id="wname">VANGUARD AR</div><div id="sidearm"></div></div>
   <div id="chat"><div id="chatlog"></div><input id="chatinput" class="hidden" maxlength="120" placeholder="Say something..." /></div>
   <div id="spawnprot" class="hidden">SPAWN PROTECTION</div>
 </div>

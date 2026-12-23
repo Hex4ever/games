@@ -6,9 +6,10 @@ import { loadTextures, worldMaterial, weather } from './textures.js';
 
 const GUNS = ['pistol', 'rifle', 'smg', 'shotgun', 'sniper', 'lmg'];
 const PROPS = ['crate', 'barrel_red', 'barrel_blue', 'container', 'palm', 'pine_snow', 'sandbags', 'lamp', 'car', 'army_crate', 'red_crate', 'ammo_box', 'jerrycan', 'trash_can', 'tyre',
-  'pot', 'keg', 'boulder', 'cliff', 'shrub', 'barrier', 'block', 'aircon', 'utility_box', 'generator', 'propane', 'flood_light', 'pole'];
-const FOLIAGE = new Set(['palm', 'pine_snow', 'shrub']);
-const FILES = { ...Object.fromEntries([...GUNS, ...PROPS, 'crane', 'ship'].map(n => [n, n])), soldier: 'soldier' };
+  'pot', 'keg', 'boulder', 'cliff', 'shrub', 'barrier', 'block', 'aircon', 'utility_box', 'generator', 'propane', 'flood_light', 'pole',
+  'street_lamp', 'hydrant', 'coffee_cart', 'cafe_set', 'chalkboard', 'cabinet', 'planter', 'trashbag', 'bench', 'cone', 'dumpster', 'traffic_light', 'blossom', 'sedan', 'suv', 'pickup', 'van', 'bus', 'sports'];
+const FOLIAGE = new Set(['palm', 'pine_snow', 'shrub', 'blossom']);
+const FILES = { ...Object.fromEntries([...GUNS, ...PROPS, 'crane', 'ship', 'facade', 'shelter'].map(n => [n, n])), soldier: 'soldier' };
 
 export const assets = { models: {}, propParts: {}, clips: {} };
 
@@ -24,6 +25,13 @@ export const GUN_POINTS = {
   lmg: { muzzle: [0, 0.084, -0.765], sightY: 0.1852, grip: [0, 0.006, -0.004], left: [0, 0.052, -0.29], leftMin: -0.21, butt: 0.27, eject: [0.02, 0.075, -0.08] },
 };
 const CONTAINER_COLORS = { container_red: 0x9c2f22, container_blue: 0x24528f, container_green: 0x2f6b46, container_orange: 0xc4682a };
+
+// paint jobs; `sedan_white` is the sedan in white
+const CAR_COLORS = {
+  sedan_white: 0xb9b6ad, sedan_grey: 0x4a4f55, sedan_black: 0x0c0d10, sedan_blue: 0x16304f, taxi: 0xd08a0c, suv_black: 0x0d0e10, suv_blue: 0x1c3a55, suv_white: 0xb4b2aa,
+  pickup_red: 0x6e130f, pickup_white: 0xaeaca4, pickup_black: 0x101215, van_white: 0xb7b5ad, van_brown: 0x4a3222, sports_red: 0x9a0f0c, sports_orange: 0xb8480a, sports_black: 0x0b0c0f,
+  bus_red: 0x7c1a14, bus_blue: 0x1b3f77, bus_teal: 0x1d5a58,
+};
 
 export async function loadAssets(onProgress) {
   const loader = new GLTFLoader();
@@ -54,10 +62,19 @@ export async function loadAssets(onProgress) {
     assets.propParts[k] = mergeByMaterial(assets.models[k]);
     for (const { material: m } of assets.propParts[k]) {
       if (m.map) m.map.anisotropy = 8;
-      if (FOLIAGE.has(k)) { if (m.alphaMap || m.transparent) { m.transparent = false; m.alphaTest = 0.45; m.side = THREE.DoubleSide; } } else if (!m.name.startsWith('w:') && !m.userData.weathered && m.emissiveIntensity <= 1) { m.userData.weathered = true; weather(m, 'solid', { rust: m.name === 'ContainerPaint' }); }
+      if (m.name === 'BlossomCard') { m.emissive.set(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = 0.16; } // petals let light through
+      if (m.name === 'street_lamp_01_glass' || m.name === 'street_lamp_01_bulb') { m.emissive.set(0xffb45e); m.emissiveIntensity = 5; m.toneMapped = false; m.transparent = false; }
+      if (m.name === 'SignalRed') { m.emissive.set(0xff1808); m.emissiveIntensity = 5; }
+      if (FOLIAGE.has(k)) { if (m.alphaMap || m.transparent) { m.transparent = false; m.alphaTest = 0.45; m.side = THREE.DoubleSide; } } else if (!m.name.startsWith('w:') && !m.userData.weathered && m.emissiveIntensity <= 1) { m.userData.weathered = true; weather(m, 'solid', { rust: m.name === 'ContainerPaint', clean: m.name.startsWith('Car') }); }
     }
   }
   for (const p of assets.propParts.crate) p.material.color.setScalar(1.7); // the scan is nearly black in shade
+  for (const [k, c] of Object.entries(CAR_COLORS)) {
+    assets.propParts[k] = assets.propParts[k === 'taxi' ? 'sedan' : k.split('_')[0]].map(({ material, geometry }) => {
+      if (material.name !== 'CarPaint') return { material, geometry };
+      const m = weather(material.clone(), 'solid', { clean: true }); m.color.set(c); return { material: m, geometry };
+    });
+  }
   // one container model, painted four ways
   for (const [k, c] of Object.entries(CONTAINER_COLORS)) {
     assets.propParts[k] = assets.propParts.container.map(({ material, geometry }) => {
@@ -110,23 +127,26 @@ function dressGun(root) {
   root.traverse(o => {
     if (!o.isMesh) return; const m = o.material;
     if (m.name === 'Glass') { o.material = glassMat; o.renderOrder = 1; } else if (m.name === 'Reticle') { o.material = reticleMat; o.renderOrder = 2; }
-    if (/^M4/.test(m.name)) { m.roughness = 1.35; m.color.setScalar(1.25); } // the scan is glossier than parkerised steel
+    if (/^M4/.test(m.name)) { m.roughness = 1.2; m.color.setScalar(0.62); } // the scan is glossier than parkerised steel
+    if (m.name === 'LaserLens') { m.emissive.set(0xff2010); m.emissiveIntensity = 2; }
     if (m.map) m.map.anisotropy = 8;
   });
 }
 
 // ---------------------------------------------------------------- soldier
-const TEAM_ACCENT = { red: 0xd8301f, blue: 0x2f78e0 }, TEAM_CLOTH = { red: 0x9c4a38, blue: 0x466a9e };
+const TEAM_ACCENT = { red: 0xd8301f, blue: 0x2f78e0 }, TEAM_CLOTH = { red: 0x86503a, blue: 0x4a5f82 }, ARM_CLOTH = { red: 0x6d5745, blue: 0x4c5560 }; // first-person sleeves are quieter: they fill the view
 const teamMats = new Map();
-function teamMaterial(team, base) {
-  const key = team + base.uuid;
+function teamMaterial(team, base, arms = false) {
+  const key = team + arms + base.uuid;
   if (!teamMats.has(key)) {
     const m = base.clone(); teamMats.set(key, m); m.metalness = 0;
     if (m.name === 'Accent' || m.name === 'Lens') { m.color.set(TEAM_ACCENT[team]); m.emissive.set(TEAM_ACCENT[team]); m.emissiveIntensity = m.name === 'Lens' ? 0.1 : 0.12; } else {
       // the blue channel of the roughness texture says how much of the team colour each texel takes
-      const cloth = { value: new THREE.Color(TEAM_CLOTH[team]) };
-      m.onBeforeCompile = (sh) => { sh.uniforms.uCloth = cloth; sh.fragmentShader = 'uniform vec3 uCloth;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= mix(vec3(1.0), uCloth * 1.5, texture2D(roughnessMap, vRoughnessMapUv).b);'); };
-      m.customProgramCacheKey = () => 'cloth';
+      const cloth = { value: new THREE.Color((arms ? ARM_CLOTH : TEAM_CLOTH)[team]) }, rim = { value: new THREE.Color(TEAM_ACCENT[team]) };
+      m.onBeforeCompile = (sh) => { sh.uniforms.uCloth = cloth; sh.uniforms.uRim = rim; sh.fragmentShader = 'uniform vec3 uCloth, uRim;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= mix(vec3(1.0), uCloth * 1.5, texture2D(roughnessMap, vRoughnessMapUv).b);')
+        // an edge of light in the team colour lifts soldiers off a dark street
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n { float e = 1.0 - saturate(dot(normalize(vViewPosition), normal)); totalEmissiveRadiance += (uRim * 0.15 + 0.08) * pow(e, 2.6) * ' + (arms ? '0.1' : '0.75') + '; }'); };
+      m.customProgramCacheKey = () => 'cloth' + arms;
     }
   }
   return teamMats.get(key);
@@ -151,14 +171,14 @@ function prepareSoldier(root) {
     o.userData.armIndex = out;
   });
 }
-export function makeSoldier(team) {
+export function makeSoldier(team, arms = false) {
   const s = cloneSkinned(assets.models.soldier);
-  s.traverse(o => { if (o.isMesh) o.material = teamMaterial(team, o.material); });
+  s.traverse(o => { if (o.isMesh) o.material = teamMaterial(team, o.material, arms); });
   return s;
 }
 const armGeos = new Map();
 export function makeArms(team) {
-  const s = makeSoldier(team), drop = [];
+  const s = makeSoldier(team, true), drop = [];
   s.traverse(o => {
     if (!o.isSkinnedMesh) return;
     const idx = o.userData.armIndex; if (!idx.length) { drop.push(o); return; }

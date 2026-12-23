@@ -16,7 +16,7 @@ from common import *
 
 PEAK = 6.0
 BELOW = 4  # degrees kept under the horizon
-SKIES = {'desert': 'kloofendal_43d_clear_puresky', 'snow': 'snow_field_puresky'}
+SKIES = {'desert': 'kloofendal_43d_clear_puresky', 'snow': 'snow_field_puresky', 'city': 'qwantani_sunset_puresky'}
 
 
 def build(name, hdri, width=4096):

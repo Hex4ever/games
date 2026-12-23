@@ -49,5 +49,11 @@
    "textures/M4-2_metallicRoughness.png",
    "textures/M4-2_normal.png"
   ]
+ },
+ "carconcept": {
+  "base": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CarConcept/glTF-Binary/",
+  "files": [
+   "CarConcept.glb"
+  ]
  }
 }

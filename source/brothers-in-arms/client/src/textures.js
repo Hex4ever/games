@@ -15,6 +15,10 @@ const SURFACES = {
   snow: { size: 6, tint: [1.12, 1.16, 1.22], normal: 0.9 },
   tile: { size: 2.4, tint: [1.1, 0.95, 0.88], normal: 1 },
   asphalt: { size: 5, tint: [0.72, 0.75, 0.8], normal: 1 },
+  road: { size: 6, tint: [0.62, 0.62, 0.66], normal: 1 },
+  pavers: { size: 3.6, tint: [1.75, 1.7, 1.62], normal: 1.1 },
+  brickTan: { size: 2.6, tint: [0.74, 0.7, 0.66], normal: 1 },
+  brickDark: { size: 2.2, tint: [2.1, 1.75, 1.6], normal: 1 },
   bricks: { size: 3 }, cliff: { size: 26 }, rockface: { size: 30 },
 };
 
@@ -37,7 +41,7 @@ export function loadTextures() {
   };
   return Promise.all([
     ...Object.keys(SURFACES).flatMap(n => [load(n + '_c', true), load(n + '_n'), load(n + '_r')]),
-    sky('desert'), sky('snow'),
+    sky('desert'), sky('snow'), sky('city'),
   ]);
 }
 export const getTexture = (name) => cache[name];
@@ -72,24 +76,24 @@ export function noiseTexture() {
 // what has settled on it (dust or snow) and the noise that breaks both up.
 const site = {
   tSite: { value: null }, tNoise: { value: null }, tPatch: { value: null }, uSite: { value: new THREE.Vector4() },
-  uSettled: { value: new THREE.Color() }, uSnow: { value: 0 },
+  uSettled: { value: new THREE.Color() }, uSnow: { value: 0 }, uCity: { value: 0 },
 };
 export function setSite(plan, half, theme) {
   site.tSite.value = plan; site.tNoise.value = noiseTexture(); site.tPatch.value = cache.bricks_c;
-  site.uSite.value.set(half[0], half[1], 0, 0); site.uSnow.value = theme === 'snow' ? 1 : 0;
-  site.uSettled.value.setRGB(...(theme === 'snow' ? [0.82, 0.87, 0.95] : [0.52, 0.4, 0.27]));
+  site.uSite.value.set(half[0], half[1], 0, 0); site.uSnow.value = theme === 'snow' ? 1 : 0; site.uCity.value = theme === 'city' ? 1 : 0;
+  site.uSettled.value.setRGB(...(theme === 'snow' ? [0.82, 0.87, 0.95] : theme === 'city' ? [0.13, 0.115, 0.1] : [0.52, 0.4, 0.27]));
 }
 
 const HEAD = `
-uniform sampler2D tSite; uniform sampler2D tNoise; uniform sampler2D tPatch; uniform vec4 uSite; uniform vec3 uSettled; uniform float uSnow;
-varying vec3 vWp; float gCover = 0.0; float gRoof = 0.0;`;
+uniform sampler2D tSite; uniform sampler2D tNoise; uniform sampler2D tPatch; uniform vec4 uSite; uniform vec3 uSettled; uniform float uSnow; uniform float uCity;
+varying vec3 vWp; float gCover = 0.0; float gRoof = 0.0; float gWet = 0.0;`;
 const PLAN = `
   vec3 gN = normalize(cross(dFdx(vWp), dFdy(vWp)));
   vec4 plan = texture2D(tSite, vWp.xz / (uSite.xy * 2.0) + 0.5);
   gRoof = plan.b * step(vWp.y, plan.a * 16.0 - 0.05);`;
 
 // mode: 'solid' walls and props, 'ground' the floor, 'overlay' a patch of paving with worn edges
-export function weather(m, mode = 'solid', { patch = false, rust = false, band = false } = {}) {
+export function weather(m, mode = 'solid', { patch = false, rust = false, band = false, clean = false } = {}) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, site);
     sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
@@ -114,11 +118,11 @@ export function weather(m, mode = 'solid', { patch = false, rust = false, band =
         diffuseColor.rgb = mix(diffuseColor.rgb * mix(1.0, 0.8, rim), texture2D(tPatch, side / 2.6).rgb * vec3(0.92, 0.74, 0.58), bare * step(abs(gN.y), 0.5));
       }` : ''}
       ${rust ? 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.085, 0.035) * (0.6 + n2.g), smoothstep(0.66, 0.8, n2.r * 0.55 + streak * 0.45) * 0.8);' : ''}
-      diffuseColor.rgb *= 1.0 - 0.34 * smoothstep(0.5, 0.85, streak) * step(abs(gN.y), 0.5);
+      diffuseColor.rgb *= 1.0 - ${clean ? '0.08' : '0.34'} * smoothstep(0.5, 0.85, streak) * step(abs(gN.y), 0.5);
       float up = smoothstep(0.55, 0.85, gN.y + (n2.r - 0.5) * 0.35), open = 1.0 - smoothstep(0.35, 0.6, gRoof);
       float foot = smoothstep(0.75, 0.0, vWp.y + (n2.r - 0.5) * 0.9 + 0.12) * step(-0.3, gN.y);
       gCover = mix(max(up * 0.55 * n2.r * 1.6, foot * 0.62), max(up * open, foot * open * 0.55), uSnow);
-      gCover = clamp(gCover, 0.0, 1.0);
+      gCover = clamp(gCover, 0.0, 1.0) * mix(1.0, 0.55, uCity)${clean ? ' * 0.25' : ''};
       diffuseColor.rgb = mix(diffuseColor.rgb, uSettled * (0.9 + 0.2 * n2.g), gCover);`);
     if (mode === 'ground') f = f.replace('#include <map_fragment>', `
       vec2 q = vWp.xz; vec3 n1 = texture2D(tNoise, q * 0.017).rgb, n2 = texture2D(tNoise, q * 0.11).rgb;
@@ -130,17 +134,19 @@ export function weather(m, mode = 'solid', { patch = false, rust = false, band =
       float wear = smoothstep(0.25, 0.6, plan.g * 0.75 + (n2.r - 0.5) * 0.55);
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(0.74, 0.7, 0.66), vec3(0.62, 0.64, 0.67), uSnow), wear * 0.8);
       diffuseColor.rgb *= mix(1.0, 0.62, plan.r * (0.7 + 0.5 * n2.g));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.19, 0.18) * (0.7 + 0.6 * n2.g), uSnow * smoothstep(0.5, 0.75, gRoof));`);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.19, 0.18) * (0.7 + 0.6 * n2.g), uSnow * smoothstep(0.5, 0.75, gRoof));
+      // rain that has not dried yet: dark, and close to a mirror
+      gWet = uCity * smoothstep(0.6, 0.72, n1.b * 0.55 + n1.r * 0.45 + (n2.g - 0.5) * 0.1) * (1.0 - smoothstep(0.1, 0.4, gRoof)); diffuseColor.rgb *= 1.0 - 0.5 * gWet;`);
     if (mode === 'overlay') f = f.replace('#include <map_fragment>', `#include <map_fragment>${PLAN}
       vec3 n1 = texture2D(tNoise, vWp.xz * 0.06).rgb, n2 = texture2D(tNoise, vWp.xz * 0.3).rgb;
       diffuseColor.rgb *= (0.8 + 0.4 * n1.r) * mix(1.0, 0.62, plan.r);
       vec2 rim = min(vMapUv0, 1.0 - vMapUv0); // 0 at the edge
       float cover = smoothstep(0.0, 0.16, min(rim.x, rim.y)) - (n1.g * 0.55 + n2.r * 0.45) * 1.05 + 0.18;
       diffuseColor.a = smoothstep(0.0, 0.12, cover) * 0.96; if (diffuseColor.a < 0.01) discard;`);
-    f = f.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, mix(0.95, 0.7, uSnow), gCover);')
+    f = f.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, mix(0.95, 0.7, uSnow), gCover); roughnessFactor = mix(roughnessFactor, 0.3, gWet);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor *= 1.0 - gCover;')
       // under a roof there is little sky to be lit by
-      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n { float sky = mix(1.0, 0.55, smoothstep(0.1, 0.9, gRoof)); reflectedLight.indirectDiffuse *= sky; reflectedLight.indirectSpecular *= sky * sky; }');
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(1.8, 1.4, 1.0) * 1.3);\n #ifdef USE_CLEARCOAT\n clearcoatSpecularDirect = min(clearcoatSpecularDirect, vec3(4.0));\n #endif\n { float sky = mix(1.0, 0.55, smoothstep(0.1, 0.9, gRoof)); reflectedLight.indirectDiffuse *= sky; reflectedLight.indirectSpecular *= sky * sky * mix(1.0, 0.3, uCity * step(vWp.y, 0.2)); }');
     if (mode === 'solid') f = f.replace('#include <normal_fragment_maps>', 'vec3 smoothN = normal;\n#include <normal_fragment_maps>\n normal = normalize(mix(normal, smoothN, gCover * 0.75));');
     sh.fragmentShader = f;
     if (mode === 'overlay') {
@@ -148,7 +154,7 @@ export function weather(m, mode = 'solid', { patch = false, rust = false, band =
       sh.fragmentShader = 'varying vec2 vMapUv0;\n' + sh.fragmentShader;
     }
   };
-  m.customProgramCacheKey = () => `weather-${mode}-${patch}-${rust}-${band}`;
+  m.customProgramCacheKey = () => `weather-${mode}-${patch}-${rust}-${band}-${clean}`;
   return m;
 }
 

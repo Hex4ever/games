@@ -17,6 +17,12 @@ const HOLD = {
   sniper: { adsZ: -0.26, hip: [0.125, -0.165, -0.27], mag: [0, -0.03, -0.15], flash: 0.26 },
   lmg: { adsZ: -0.22, hip: [0.135, -0.18, -0.27], mag: [0, -0.1, -0.13], flash: 0.2 },
 };
+
+// glove cuffs: they cover the wrist, however far it bends between the sleeve and the hand
+const GLOVE = new THREE.MeshStandardMaterial({ color: 0x24221f, roughness: 0.9 });
+const tube = (a, b, len) => new THREE.CylinderGeometry(b, a, len, 20, 1, true).translate(0, len / 2, 0);
+const CUFF = [new THREE.SphereGeometry(0.0275, 20, 14), tube(0.0275, 0.0305, 0.045), tube(0.0275, 0.03, 0.04)];
+const UP = new THREE.Vector3(0, 1, 0);
 const VM = Object.fromEntries(Object.entries(HOLD).map(([id, h]) => [id, { ...h, ...GUN_POINTS[id] }]));
 const { damp, lerp, clamp, smoothstep } = THREE.MathUtils;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -29,6 +35,9 @@ export class WeaponSystem {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.01, 10);
     this.light = new THREE.DirectionalLight(0xfff2dd, 2.4); this.light.position.set(1, 2, 1); this.scene.add(this.light, this.light.target);
+    // two weak lights that travel with the eye, so a gun keeps its edges in the shade
+    this.rim = new THREE.DirectionalLight(0x9fb8d8, 0.9); this.rim.position.set(-1.2, 1.1, -0.9); this.kicker = new THREE.DirectionalLight(0xffc89a, 0.2); this.kicker.position.set(1.4, 0.5, 0.4);
+    this.scene.add(this.rim, this.rim.target, this.kicker, this.kicker.target);
     this.flashLight = new THREE.PointLight(0xffaa55, 0, 3, 2); this.scene.add(this.flashLight);
     this.lit = 1; this.events = [];
     this.holder = new THREE.Group(); this.scene.add(this.holder);
@@ -59,6 +68,11 @@ export class WeaponSystem {
     if (this.arms) this.holder.remove(this.arms);
     this.arms = makeArms(team); this.arms.rotation.y = Math.PI;
     this.holder.add(this.arms); this.hands = new Hands(this.arms);
+    if (!this.cuffs) {
+      this.cuffs = {}; this.knuckle = {};
+      for (const S of ['L', 'R']) this.holder.add(this.cuffs[S] = new THREE.Group().add(...CUFF.map(g => new THREE.Mesh(g, GLOVE))));
+    }
+    for (const S of ['L', 'R']) this.knuckle[S] = this.arms.getObjectByName('Middle1' + S);
   }
   poseArms(gun, id, leftAt, rightAt) {
     const at = (x, y, z) => gun.localToWorld(new THREE.Vector3(x, y, z)), { grip, left } = GUN_POINTS[id];
@@ -68,6 +82,11 @@ export class WeaponSystem {
     park(this.hands.R.upper, at(grip[0] + 0.15 + wide * 1.8, grip[1] - 0.2 - low - wide * 0.4, grip[2] + 0.37));
     park(this.hands.L.upper, at(left[0] - 0.2, left[1] - 0.24 - low, left[2] + (id === 'pistol' ? 0.36 : 0.43)));
     this.hands.hold(gun, id, new THREE.Vector3(0.7 + wide * 7, -1 + wide * 5, 0.2), new THREE.Vector3(-0.8, -0.9, 0.2), leftAt, rightAt);
+    const spot = (o) => this.holder.worldToLocal(o.getWorldPosition(new THREE.Vector3()));
+    for (const S of ['L', 'R']) {
+      const c = this.cuffs[S], wrist = spot(this.hands[S].wrist), aim = (i, to) => c.children[i].quaternion.setFromUnitVectors(UP, to.sub(wrist).normalize());
+      c.position.copy(wrist); aim(1, spot(this.hands[S].lower)); aim(2, spot(this.knuckle[S]));
+    }
   }
 
   setLoadout(primary, team) {
@@ -221,7 +240,7 @@ export class WeaponSystem {
     if (player.slideT > 0) rz += 0.25;
     g.position.copy(pos);
     g.rotation.set(rx, ry + this.swayX * 2, rz + this.swayX * 3);
-    g.visible = this.arms.visible = !scoped;
+    g.visible = this.arms.visible = this.cuffs.L.visible = this.cuffs.R.visible = !scoped;
     if (!scoped) this.poseArms(g, id, leftAt, rightAt);
   }
 

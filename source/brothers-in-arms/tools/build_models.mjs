@@ -29,9 +29,10 @@ const WORLD = {
   sand: 'aerial_beach_01', gravel: 'coast_sand_01', sandstone: 'sandstone_blocks_08', sandstone2: 'sandstone_blocks_05', plaster: 'worn_plaster_wall',
   wood: 'weathered_brown_planks', concrete: 'concrete_wall_006', brick: 'red_brick_03', metal: 'corrugated_iron_03',
   snow: 'snow_02', tile: 'clay_roof_tiles_02', asphalt: 'asphalt_snow', bricks: 'damaged_plaster', cliff: 'cliff_side', rockface: 'rock_face_03',
+  road: 'asphalt_02', pavers: 'granite_tile_03', brickTan: 'yellow_brick', brickDark: 'brick_wall_10',
 };
-async function worldTextures() {
-  await Promise.all(Object.entries(WORLD).map(async ([name, id]) => {
+async function worldTextures(only) {
+  await Promise.all(Object.entries(WORLD).filter(([k]) => !only || only.includes(k)).map(async ([name, id]) => {
     for (const [map, suffix, q] of [['Diffuse', 'c', 80], ['nor_gl', 'n', 82], ['arm', 'r', 70]]) {
       let src = await phTexture(id, map);
       if (name === 'snow' && map === 'Diffuse') src = await sharp(src).linear(0.35, 130).toBuffer(); // fade the twigs and dirt
@@ -293,4 +294,51 @@ async function container() {
   snow.computeVertexNormals(); M.add(snow, 'ContainerSnow');
   await M.write('container.glb');
 }
-export { worldTextures, crate, barrels, desertTree, fir, sandbags, lamp, container };
+// A street cherry in flower: forking branches with cards of blossom at the ends, drawn here petal by petal
+async function blossom() {
+  const M = new Model('Blossom'), r = rand(21), S = 512, svg = [];
+  const flower = (x, y, k, shade) => {
+    const turn = r() * 72, pink = [[250, 196, 212], [246, 168, 194], [255, 222, 230], [236, 140, 174]][(r() * 4) | 0].map(v => Math.round(v * shade)), c = `rgb(${pink})`;
+    let s = ''; for (let i = 0; i < 5; i++) s += `<ellipse cx="0" cy="${-k * 0.62}" rx="${k * 0.42}" ry="${k * 0.6}" transform="rotate(${turn + i * 72})" fill="${c}"/>`;
+    svg.push(`<g transform="translate(${x} ${y}) scale(${0.6 + 0.4 * r()} 1) rotate(${r() * 360})">${s}<circle r="${k * 0.2}" fill="rgb(${[196, 72, 104].map(v => Math.round(v * shade))})"/></g>`);
+  };
+  for (let i = 0; i < 9; i++) { const a = r() * 6.3, L = 120 + r() * 110; svg.push(`<path d="M256 500 Q ${256 + Math.cos(a) * 60} 330 ${256 + Math.cos(a) * L} ${256 + Math.sin(a) * L}" stroke="#3a2620" stroke-width="${3 + r() * 3}" fill="none"/>`); }
+  for (let i = 0; i < 640; i++) { // darker flowers first, bright ones on top, in ragged bunches
+    const b = i % 11, a = b * 2.399, R = 40 + b * 13, q = r() * 6.3, d = Math.sqrt(r()) * 82, x = 256 + Math.cos(a) * R + Math.cos(q) * d, y = 250 + Math.sin(a) * R + Math.sin(q) * d;
+    if (Math.min(x, y, S - x, S - y) > 16) flower(x, y, 9 + r() * 7, 0.52 + 0.48 * Math.min(1, i / 420));
+  }
+  const png = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}">${svg.join('')}</svg>`)).png().toBuffer();
+  M.material('BlossomCard', { map: M.doc.createTexture('blossom').setImage(await sharp(png).webp({ quality: 86, alphaQuality: 90 }).toBuffer()).setMimeType('image/webp'), alphaTest: 0.4, double: true, rough: 0.8 });
+  M.material('Bark', { map: await M.texture('bark', await phTexture('bark_brown_02', 'Diffuse'), 512), normal: await M.texture('bark_n', await phTexture('bark_brown_02', 'nor_gl'), 512), rough: 0.95, color: [0.7, 0.62, 0.6] });
+  const V = (...a) => new THREE.Vector3(...a), tips = [], up = V(0, 1, 0);
+  const grow = (from, dir, len, radius, depth) => {
+    const side = V(r() - 0.5, 0, r() - 0.5).multiplyScalar(len * 0.28), mid = from.clone().addScaledVector(dir, len * 0.5).add(side), to = from.clone().addScaledVector(dir, len).addScaledVector(up, depth * 0.05 * len);
+    const seg = depth < 2 ? 6 : 3, g = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(from, mid, to), seg, radius, depth < 2 ? 9 : 5), p = g.attributes.position, ring = depth < 2 ? 10 : 6;
+    const c = new THREE.QuadraticBezierCurve3(from, mid, to), v = V();
+    for (let i = 0; i < p.count; i++) { const t = Math.floor(i / ring) / seg, o = c.getPoint(t); v.fromBufferAttribute(p, i).sub(o).multiplyScalar(1 - 0.38 * t + (depth ? 0 : 0.5 * Math.pow(1 - t, 6))).add(o); p.setXYZ(i, v.x, v.y, v.z); }
+    const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * len * 0.8, uv.getY(i));
+    g.computeVertexNormals(); M.add(g, 'Bark');
+    if (depth >= 2) for (const t of depth === 2 ? [0.6] : [0.35, 0.7, 1]) tips.push(c.getPoint(t));
+    if (depth === 4) return;
+    const n = depth ? (depth === 3 ? 2 : 3) : 4, turn = r() * 6.3;
+    for (let i = 0; i < n; i++) {
+      const a = turn + i / n * 6.283 + (r() - 0.5) * 0.7, lean = depth ? 0.55 + r() * 0.35 : 0.62 + r() * 0.2, d = V(Math.cos(a) * Math.sin(lean), Math.cos(lean), Math.sin(a) * Math.sin(lean));
+      d.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, dir)).lerp(up, 0.06).normalize(); d.y = Math.max(d.y, 0.02);
+      grow(to, d.normalize(), len * (depth ? 0.68 : 0.72) * (0.85 + r() * 0.3), radius * 0.58, depth + 1);
+    }
+  };
+  grow(V(0, -0.05, 0), V(0.03, 1, 0.02).normalize(), 2.15, 0.13, 0);
+  const mid = tips.reduce((a, t) => a.add(t), V()).divideScalar(tips.length); mid.y -= 0.7;
+  for (const t of tips) for (let k = 0; k < 2; k++) {
+    const s = 0.72 + r() * 0.5, g = new THREE.PlaneGeometry(s, s), n = V();
+    g.applyMatrix4(mat4([0, 0, 0], [r() * 6.3, r() * 6.3, r() * 6.3])); g.translate(t.x + (r() - 0.5) * 0.35, t.y + (r() - 0.5) * 0.3, t.z + (r() - 0.5) * 0.35);
+    for (let i = 0; i < 4; i++) { n.fromBufferAttribute(g.attributes.position, i).sub(mid).normalize(); g.attributes.normal.setXYZ(i, n.x, n.y, n.z); } // shades as one round crown
+    M.add(g, 'BlossomCard');
+  }
+  await M.write('blossom.glb');
+}
+// Shrinks what tools/blender/street.py wrote: smaller number formats, no leftovers
+async function packStreet() {
+  for (const n of ['facade', 'street_lamp', 'hydrant', 'coffee_cart', 'cafe_set', 'chalkboard', 'cabinet', 'planter', 'trashbag', 'bench', 'sedan', 'suv', 'pickup', 'van', 'bus', 'sports', 'cone', 'dumpster', 'traffic_light', 'shelter']) await finish(await io.read(path.join(OUT, n + '.glb')), n + '.glb');
+}
+export { blossom, packStreet, worldTextures, crate, barrels, desertTree, fir, sandbags, lamp, container };

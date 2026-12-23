@@ -16,7 +16,10 @@ Longshot .338 and M9 Sidearm: Poly Haven (CC0). Scope and fittings reworked for 
 SCENERY
 Surface textures, skies, crates, barrels, barriers, trees, rocks and most other props: Poly Haven (CC0),
 https://polyhaven.com
-Crane, cargo ship, containers, lamps, sandbags and power poles: modelled for this game.
+Sports car: "Car Concept" (https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) by Eric Chadwick,
+(c) Darmstadt Graphics Group GmbH, CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). Simplified and repainted.
+Other vehicles, crane, cargo ship, containers, lamps, sandbags and power poles: modelled for this game.
+Shop names on Sunset Avenue are made up.
 
 SOUND
 Gunshots and handling, from Freesound (all CC0):

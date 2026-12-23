@@ -12,13 +12,15 @@ export const hud = {
   setMap(name) { $('mapName').textContent = name.toUpperCase(); },
   setHealth(hp) {
     hp = Math.max(0, Math.round(hp));
-    $('hpnum').textContent = hp; $('hpfill').style.width = hp + '%';
-    $('hpfill').classList.toggle('low', hp <= 35);
+    $('hpnum').textContent = hp; $('health').classList.toggle('low', hp <= 35);
+    if (hp !== this._hp) { this._hp = hp; [...$('hpfill').children].forEach((e, i) => { e.className = hp > i * 10 ? 'on' : ''; }); }
     $('vignette').style.opacity = hp < 40 ? (0.35 + (40 - hp) / 60) : 0;
   },
   setAmmo(w, mag, max, reloading) {
     $('wname').textContent = reloading ? 'RELOADING...' : WEAPONS[w].name.toUpperCase();
     $('mag').textContent = mag; $('magmax').textContent = max;
+    const t = $('rounds'); if (t.children.length !== max) t.innerHTML = '<i></i>'.repeat(max); if (this._mag !== mag + w) { this._mag = mag + w; [...t.children].forEach((e, i) => { e.className = i < mag ? 'on' : ''; }); }
+    $('ammo').classList.toggle('low', mag <= Math.ceil(max * 0.25)); $('sidearm').textContent = w === 'pistol' ? 'PRIMARY  [1]' : `${WEAPONS.pistol.name.toUpperCase()}  [2]`;
     $('mag').classList.toggle('low', mag <= Math.ceil(max * 0.25));
     $('reloadHint').classList.toggle('show', !reloading && mag <= Math.ceil(max * 0.25));
   },
@@ -52,6 +54,9 @@ export const hud = {
   center(text, ms = 1600, color = '#fff') {
     const c = $('center-msg'); c.textContent = text; c.style.color = color;
     clearTimeout(this._ct); this._ct = setTimeout(() => (c.textContent = ''), ms);
+  },
+  down(name, head) {
+    const d = $('down'); d.innerHTML = `<b>${head ? 'HEADSHOT' : 'ENEMY DOWN'}</b><span>${esc(name)}</span><em>+${head ? 150 : 100}</em>`; d.className = ''; void d.offsetWidth; d.className = 'show' + (head ? ' head' : '');
   },
   streak(text) { const s = $('streak'); s.textContent = text; s.className = ''; void s.offsetWidth; s.className = 'show'; },
   chat(name, team, msg) {

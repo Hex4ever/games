@@ -55,18 +55,33 @@ scene.add(camera);
 const weapons = new WeaponSystem();
 let effects;
 
-// Final look: gentle contrast, warm light against cool shade, a vignette and fine grain
+// Sun shafts: smears what is bright around the sun outwards, so anything in front of it leaves a shadow in the haze
+const SHAFTS = {
+  uniforms: { tDiffuse: { value: null }, uSun: { value: new THREE.Vector2() }, uAmount: { value: 0 }, uTint: { value: new THREE.Color() }, uAspect: { value: 1.78 } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uSun; uniform float uAmount, uAspect; uniform vec3 uTint; varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv); gl_FragColor = c; if (uAmount < 0.01) return;
+      vec2 d = (uSun - vUv) / 28.0; float len = length(d * vec2(uAspect, 1.0)) * 28.0; vec2 p = vUv + d * fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453); float sum = 0.0, w = 1.0;
+      for (int i = 0; i < 28; i++) { vec2 q = clamp(p, 0.0, 1.0), e = (q - uSun) * vec2(uAspect, 1.0); float l = dot(texture2D(tDiffuse, q).rgb, vec3(0.333)); sum += smoothstep(0.7, 2.2, l) * exp(-dot(e, e) * 5.0) * w; w *= 0.965; p += d; }
+      gl_FragColor.rgb += uTint * (sum / 17.0) * uAmount * exp(-len * 0.9);
+    }`,
+};
+
+// Final look, after a film print: crushed but readable blacks, cool shade under warm light, muted colour, a vignette and fine grain
 const GRADE = {
   uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uHurt: { value: 0 }, uWarm: { value: 1 } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uHurt, uWarm; varying vec2 vUv;
     void main() {
-      vec3 c = texture2D(tDiffuse, vUv).rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); vec2 q = vUv - 0.5; float r = dot(q, q);
-      c = mix(c, c * c * (3.0 - 2.0 * c), 0.35);
-      c += mix(vec3(-0.012, 0.0, 0.02), vec3(0.022, 0.008, -0.018) * uWarm, smoothstep(0.1, 0.75, l));
-      c = mix(vec3(l), c, 1.0 - 0.6 * uHurt);
-      c *= 1.0 - r * 0.45; c = mix(vec3(dot(c, vec3(0.333))), c, 1.12); c = mix(c, vec3(0.35, 0.0, 0.0), uHurt * smoothstep(0.08, 0.5, r) * 0.7);
-      c += (fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61.7, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012;
+      vec2 q = vUv - 0.5; float r = dot(q, q); vec2 split = q * r * 0.006; // a lens that is not quite perfect towards the corners
+      vec3 c = vec3(texture2D(tDiffuse, vUv + split).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - split).b); float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.62); c = max(c - 0.012, 0.0) * 1.012;
+      c += mix(vec3(-0.006, 0.003, 0.012), vec3(0.03, 0.008, -0.03) * uWarm, smoothstep(0.12, 0.7, l));
+      c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.93);
+      c = mix(c, vec3(l), 0.6 * uHurt);
+      c *= 1.0 - smoothstep(0.08, 0.62, r) * 0.55; c = mix(c, vec3(0.35, 0.0, 0.0), uHurt * smoothstep(0.08, 0.5, r) * 0.7);
+      c += (fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61.7, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.02;
       gl_FragColor = vec4(c, 1.0);
     }`,
 };
@@ -81,7 +96,11 @@ function setupComposer() {
   } else composer.addPass(new RenderPass(scene, camera));
   const vm = new RenderPass(weapons.scene, weapons.camera); vm.clear = false; vm.clearDepth = true;
   composer.addPass(vm); G.vmPass = vm;
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.4, 5.0));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.42, 0.45, 5.0);
+  // one overflowing pixel would otherwise tint the whole glow
+  bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader.replace('texture2D( tDiffuse, vUv )', 'min(texture2D( tDiffuse, vUv ), vec4(120.0))');
+  composer.addPass(bloom);
+  composer.addPass(G.shafts = new ShaderPass(SHAFTS));
   composer.addPass(new OutputPass());
   composer.addPass(G.grade = new ShaderPass(GRADE));
   if (quality.smaa) composer.addPass(new SMAAPass());
@@ -121,7 +140,7 @@ const player = new LocalPlayer(camera);
   };
   setupComposer();
   G.gunImages = renderGunThumbnails();
-  loadMap('dune');
+  loadMap('avenue');
   $('loadbar').style.width = '100%';
   setTimeout(() => { $('loading').classList.add('hidden'); showMenu(); }, 300);
   requestAnimationFrame(loop);
@@ -176,7 +195,7 @@ function showMenu() {
   hud.show(false);
   $('name').value = settings.name || '';
   $('room').value = settings.room || '';
-  setSeg('teamSeg', settings.team); setSeg('botSeg', String(settings.bots)); setSeg('mapSeg', settings.map || 'dune');
+  setSeg('teamSeg', settings.team); setSeg('botSeg', String(settings.bots)); setSeg('mapSeg', settings.map || 'avenue');
 }
 function setSeg(id, v) { document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('active', b.dataset.v === v)); }
 function segHandler(id, fn) { document.querySelectorAll(`#${id} button`).forEach(b => b.addEventListener('click', () => { setSeg(id, b.dataset.v); fn(b.dataset.v); sfx.playUI('select'); })); }
@@ -348,7 +367,7 @@ function groundAt(p) {
   const m = G.map, snow = m.theme === 'snow', inside = m.buildings.some(b => Math.abs(p.x - b.x) < b.w / 2 && Math.abs(p.z - b.z) < b.d / 2);
   if (p.y > 0.12 && m.ramps.some(r => Math.hypot(p.x - r.x, p.z - r.z) < r.len + 1.5)) return 'boards';
   if (inside || p.y > 0.3 || m.paving.some(([k, x, z, w, d]) => k !== 'gravel' && Math.abs(p.x - x) < w / 2 - 1 && Math.abs(p.z - z) < d / 2 - 1)) return 'stone';
-  return snow ? 'snow' : 'sand';
+  return snow ? 'snow' : m.theme === 'city' ? 'stone' : 'sand';
 }
 const IMPACT_SOUND = { snow: 'soft' };
 function strike(h) { const s = surfaceAt(G.map, h.point); effects.impact(h.point, h.normal, s); sfx.playImpact(IMPACT_SOUND[s] || s, h.point); }
@@ -419,7 +438,7 @@ function onKill(m) {
   if (victim) hud.killfeed(killer, victim, m.w, m.head, m.killer === G.myId || m.victim === G.myId);
   if (m.killer === G.myId && m.victim !== G.myId) {
     hud.hitmarker(m.head, true); sfx.playHitmarker(false, true);
-    hud.center(`${m.head ? 'HEADSHOT · ' : ''}ELIMINATED ${victim ? victim.name.toUpperCase() : ''}`, 1500, m.head ? '#ffcf4a' : '#fff');
+    hud.down(victim ? victim.name : '', m.head);
     if (STREAKS[m.streak]) { hud.streak(STREAKS[m.streak]); sfx.playUI('streak'); }
   }
   const vr = G.remotes.get(m.victim);
@@ -613,10 +632,10 @@ function buildMinimapBase(map) {
   const [HX, HZ] = map.half;
   const c = document.createElement('canvas'); c.width = (HX * 2 + 20) * S; c.height = (HZ * 2 + 20) * S;
   const x = c.getContext('2d');
-  x.fillStyle = map.theme === 'snow' ? 'rgba(200,215,235,0.35)' : 'rgba(215,180,125,0.35)'; x.fillRect(10 * S, 10 * S, HX * 2 * S, HZ * 2 * S);
+  x.fillStyle = 'rgba(190,200,205,0.2)'; x.fillRect(10 * S, 10 * S, HX * 2 * S, HZ * 2 * S);
   for (const s of map.solids) {
     if (s.s[1] > 15) continue;
-    x.fillStyle = s.m === 'invisible' ? 'rgba(30,30,30,0.55)' : 'rgba(25,25,30,0.85)';
+    x.fillStyle = s.m === 'invisible' ? 'rgba(8,12,16,0.5)' : 'rgba(8,12,16,0.82)';
     x.fillRect((s.p[0] - s.s[0] / 2 + HX + 10) * S, (s.p[2] - s.s[2] / 2 + HZ + 10) * S, s.s[0] * S, s.s[2] * S);
   }
   return { c, S, HX, HZ };
@@ -629,7 +648,7 @@ function drawMinimap() {
   const scale = 1.25; // minimap px per metre
   const f = player.feet;
   x.save();
-  x.beginPath(); x.arc(W / 2, W / 2, W / 2 - 2, 0, Math.PI * 2); x.clip();
+  x.beginPath(); x.rect(0, 0, W, W); x.clip();
   x.translate(W / 2, W / 2);
   x.rotate(player.yaw);
   x.scale(scale / S, scale / S);
@@ -642,7 +661,7 @@ function drawMinimap() {
     const mate = r.team === G.myTeam;
     if (!mate && !(now - (G.enemyPings.get(r.id) || 0) < 2000)) continue;
     const dx = (r.pos.x - f.x) * scale, dz = (r.pos.z - f.z) * scale;
-    if (dx * dx + dz * dz > (W / 2 - 6) ** 2) continue;
+    
     x.fillStyle = mate ? (G.myTeam === 'red' ? '#ff8a7a' : '#7ab0ff') : '#ff2a2a';
     x.beginPath(); x.arc(dx, dz, mate ? 4 : 5, 0, Math.PI * 2); x.fill();
     if (!mate) { x.strokeStyle = '#fff'; x.lineWidth = 1.5; x.stroke(); }
@@ -653,8 +672,24 @@ function drawMinimap() {
   x.beginPath(); x.moveTo(W / 2, W / 2 - 8); x.lineTo(W / 2 - 6, W / 2 + 6); x.lineTo(W / 2, W / 2 + 3); x.lineTo(W / 2 + 6, W / 2 + 6); x.closePath(); x.fill();
   // north marker
   x.save(); x.translate(W / 2, W / 2); x.rotate(player.yaw);
-  x.fillStyle = '#fff'; x.font = 'bold 13px Rajdhani, Arial'; x.textAlign = 'center'; x.fillText('N', 0, -W / 2 + 16);
+  x.fillStyle = '#fff'; x.font = "600 14px 'Barlow Condensed', Arial"; x.textAlign = 'center'; x.fillText('N', 0, -W / 2 + 16);
   x.restore();
+}
+
+// Strip of bearings along the top. Mates show as ticks in the team colour, enemies who have just fired as red marks.
+function drawCompass() {
+  const c = $('compass'), x = c.getContext('2d'), W = c.width, H = c.height, span = Math.PI * 0.62, now = performance.now(), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  x.clearRect(0, 0, W, H); x.textAlign = 'center';
+  const put = (bearing, fn) => { const d = wrap(bearing + player.yaw); if (Math.abs(d) < span / 2) { x.globalAlpha = Math.min(1, (1 - Math.abs(d) / (span / 2)) * 2.2); fn(W / 2 + d / span * W); } };
+  for (let i = 0; i < 72; i++) put(i * Math.PI / 36, (px) => {
+    const major = i % 9 === 0, mid = i % 3 === 0; x.fillStyle = '#fff'; x.globalAlpha *= major ? 1 : mid ? 0.6 : 0.3; x.fillRect(px - 1, 8, 2, major ? 14 : mid ? 10 : 6);
+    if (major) { x.font = "600 26px 'Barlow Condensed', sans-serif"; x.fillText(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][i / 9], px, 48); } else if (mid) { x.font = "500 18px 'Barlow Condensed', sans-serif"; x.fillText(i * 5, px, 44); }
+  });
+  for (const r of G.remotes.values()) {
+    if (!r.alive) continue; const mate = r.team === G.myTeam; if (!mate && !(now - (G.enemyPings.get(r.id) || 0) < 2000)) continue;
+    put(Math.atan2(r.pos.x - player.feet.x, -(r.pos.z - player.feet.z)), (px) => { x.fillStyle = mate ? (G.myTeam === 'red' ? '#ff8a7a' : '#7ab0ff') : '#ff3b30'; x.beginPath(); if (mate) x.arc(px, 4, 3.5, 0, 7); else { x.moveTo(px - 8, 0); x.lineTo(px + 8, 0); x.lineTo(px, 11); } x.fill(); });
+  }
+  x.globalAlpha = 1; x.fillStyle = '#ff7a4d'; x.fillRect(W / 2 - 1.5, 2, 3, 24);
 }
 
 // ---------------------------------------------------------------- loop
@@ -670,6 +705,7 @@ function loop() {
     G.menuT += dt * 0.05;
     camera.position.set(Math.cos(G.menuT) * 55, 18 + Math.sin(G.menuT * 2) * 3, Math.sin(G.menuT) * 40);
     camera.lookAt(0, 3, 0);
+    effects.ambient(dt, G.map, camera, 1); effects.update(dt);
     G.world.update(elapsed, dt, camera);
     render();
     return;
@@ -731,6 +767,7 @@ function loop() {
       if (d < 28 && now - r.lastStep > 340) { r.lastStep = now; sfx.playStep(r.pos.clone(), groundAt(r.pos), 0.22); }
     }
   }
+  effects.ambient(dt, G.map, camera, settings.quality === 'low' ? 0.4 : 1);
   effects.update(dt);
   G.world.update(elapsed, dt, camera);
   sfx.setListener(camera);
@@ -739,7 +776,7 @@ function loop() {
   hudT += dt;
   if (hudT > 0.05) {
     hudT = 0;
-    hud.setTimer(G.remaining - (now - G.remainingAt));
+    hud.setTimer(G.remaining - (now - G.remainingAt)); if (G.alive) drawCompass();
     if (G.alive) {
       hud.setHealth(G.hp);
       hud.setAmmo(weapons.current, weapons.mag, weapons.def.mag, weapons.reloadT > 0);
@@ -760,10 +797,16 @@ function loop() {
   render();
 }
 
+const _sun = new THREE.Vector3(), _look = new THREE.Vector3();
 function render() {
   weapons.camera.aspect = camera.aspect;
   if (G.vmPass) G.vmPass.enabled = G.state === 'game' && G.alive;
-  if (composer) { G.grade.uniforms.uTime.value = performance.now() / 1000; G.grade.uniforms.uWarm.value = G.map?.theme === 'snow' ? 0.5 : 1; G.grade.uniforms.uHurt.value = G.state === 'game' && G.alive ? Math.max(0, 1 - G.hp / 45) * 0.8 : 0; composer.render(); }
+  if (composer && G.world) { // where the sun is on screen, and how squarely we face it
+    const at = _sun.copy(G.world.sunDir).multiplyScalar(500).add(camera.position), facing = camera.getWorldDirection(_look).dot(G.world.sunDir), u = G.shafts.uniforms;
+    at.project(camera); u.uSun.value.set(at.x * 0.5 + 0.5, at.y * 0.5 + 0.5); u.uAspect.value = camera.aspect; u.uTint.value.set(G.world.sunColor);
+    u.uAmount.value = facing > 0.15 ? Math.min(1, (facing - 0.15) * 2.2) * G.world.shafts : 0; G.shafts.enabled = u.uAmount.value > 0.01;
+  }
+  if (composer) { G.grade.uniforms.uTime.value = performance.now() / 1000; G.grade.uniforms.uWarm.value = G.map?.theme === 'snow' ? 0.6 : 1; G.grade.uniforms.uHurt.value = G.state === 'game' && G.alive ? Math.max(0, 1 - G.hp / 45) * 0.8 : 0; composer.render(); }
   else {
     renderer.autoClear = true;
     renderer.render(scene, camera);
