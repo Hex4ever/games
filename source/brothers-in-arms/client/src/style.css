@@ -97,9 +97,11 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 #hitmarker.head { filter: sepia(1) saturate(8) hue-rotate(-10deg); }
 #hitmarker.kill { filter: sepia(1) saturate(10) hue-rotate(-50deg); transform: scale(1.4); }
 @keyframes hm { 0% { opacity: 1; transform: scale(1.3); } 100% { opacity: 0; transform: scale(1); } }
-#scope { position: absolute; inset: 0; background: radial-gradient(circle at center, transparent 0, transparent 34vh, #000 34.3vh); }
-#scope::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(0,0,0,.9); }
-#scope::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: rgba(0,0,0,.9); }
+#scope { position: absolute; inset: 0; overflow: hidden; }
+#scopeTube { position: absolute; left: -25%; top: -25%; width: 150%; height: 150%; }
+#scopeLines { position: absolute; inset: 0; width: 100%; height: 100%; }
+#scopeInfo { position: absolute; left: calc(50% + 17vh); top: calc(50% + 14vh); font: 600 2.1vh var(--font); letter-spacing: 1px; color: #ff6a4a; text-shadow: 0 0 6px rgba(255,60,20,.5), 0 1px 2px #000; }
+#scopeInfo span { display: block; font-size: 1.6vh; opacity: .75; }
 #dmgdirs { position: absolute; left: 50%; top: 50%; }
 .dd { position: absolute; width: 220px; height: 220px; left: -110px; top: -110px; border-radius: 50%; border-top: 6px solid rgba(255,40,30,.85); animation: ddfade 1.2s forwards; -webkit-mask: linear-gradient(90deg, transparent 35%, #000 45%, #000 55%, transparent 65%); }
 @keyframes ddfade { to { opacity: 0; } }
@@ -159,3 +161,4 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 .all-games{position:absolute;top:18px;left:22px;color:#fff;opacity:.7;text-decoration:none;font-weight:700;letter-spacing:.08em;font-size:14px;z-index:5}
 .all-games:hover{opacity:1}
 .all-games[hidden]{display:none}
+#compass, #topbar { transition: opacity .15s; } #hud.scoped #compass, #hud.scoped #topbar { opacity: 0; }

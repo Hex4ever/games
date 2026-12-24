@@ -63,7 +63,7 @@ export class Hands {
       if (close.clone().cross(f).dot(back) > 0) close.negate();
       for (const n of FINGERS) for (let i = 0; i < 3; i++) bend(`${n}${i + 1}${S}`, close, (n === 'Index' && S === 'R' ? TRIGGER : CURL[S])[i]);
       bend('Thumb1' + S, f, side * (S === 'R' ? 0.5 : 0.2)); bend('Thumb2' + S, close, S === 'R' ? 0.6 : 0.35); bend('Thumb3' + S, close, 0.45);
-      return { upper: bone('UpperArm' + S), lower: bone('LowerArm' + S), wrist: bone('Wrist' + S), bind: frame.invert().multiply(w.q) };
+      return { upper: bone('UpperArm' + S), lower: bone('LowerArm' + S), wrist: bone('Wrist' + S), thumb: [bone('Thumb1' + S), bone('Thumb3' + S)], bind: frame.invert().multiply(w.q) };
     };
     this.R = arm('R', 1); this.L = arm('L', -1);
   }
@@ -88,6 +88,10 @@ export class Hands {
     }
     solveLimb(this.L.upper, this.L.lower, this.L.wrist.position, wl, poleL);
     setWorldQuaternion(this.L.wrist, Q().copy(q).multiply(map).multiply(this.L.bind));
+    if (id === 'pistol') for (const [h, x] of leftAt ? [[this.R, 0.1]] : [[this.R, 0.1], [this.L, 0.02]]) { // both thumbs lie forward along the frame
+      const [base, tip] = h.thumb; base.updateWorldMatrix(true, true);
+      turn(base, tip.getWorldPosition(V()).sub(base.getWorldPosition(V())), V().set(x, -0.1, -1).applyQuaternion(q));
+    }
   }
 }
 

@@ -70,17 +70,27 @@ const SHAFTS = {
 
 // Final look, after a film print: crushed but readable blacks, cool shade under warm light, muted colour, a vignette and fine grain
 const GRADE = {
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uHurt: { value: 0 }, uWarm: { value: 1 } },
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uHurt: { value: 0 }, uWarm: { value: 1 }, uAds: { value: 0 }, uScope: { value: 0 }, uLens: { value: new THREE.Vector3(0.5, 0.5, 0.43) }, uAspect: { value: 1.78 } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uHurt, uWarm; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uHurt, uWarm, uAds, uScope, uAspect; uniform vec3 uLens; varying vec2 vUv;
+    vec3 soft(vec2 uv, float r) { vec3 s = vec3(0.0); for (int i = 0; i < 16; i++) { float a = float(i) * 2.39996, k = sqrt((float(i) + 0.5) / 16.0) * r; s += texture2D(tDiffuse, uv + vec2(cos(a) / uAspect, sin(a)) * k).rgb; } return s / 16.0; }
     void main() {
       vec2 q = vUv - 0.5; float r = dot(q, q); vec2 split = q * r * 0.006; // a lens that is not quite perfect towards the corners
-      vec3 c = vec3(texture2D(tDiffuse, vUv + split).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - split).b); float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      vec3 c = vec3(texture2D(tDiffuse, vUv + split).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - split).b); 
+      float aim = uAds * (1.0 - uScope) * smoothstep(0.24, 0.62, length(q * vec2(uAspect * 0.8, 1.0))); // eyes on the sight: the edges go out of focus
+      if (aim > 0.01) c = soft(vUv, 0.0075 * aim) * (1.0 - 0.12 * aim);
+      if (uScope > 0.01) { // through the scope: a clear, slightly bulging lens; the world around it is a dark blur
+        vec2 e = vUv - uLens.xy; float d = length(e * vec2(uAspect, 1.0)) / uLens.z; vec3 g;
+        if (d < 1.0) { vec2 u = vUv - e * 0.07 * d * d * d, f = e * 0.004 * d * d; g = vec3(texture2D(tDiffuse, u - f).r, texture2D(tDiffuse, u).g, texture2D(tDiffuse, u + f).b); g = (g - 0.07) * 1.16; g = mix(g, g * vec3(0.94, 1.02, 1.0), 0.6); }
+        else g = soft(vUv, 0.03) * 0.3;
+        c = mix(c, max(g, 0.0), uScope);
+      }
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(c, c * c * (3.0 - 2.0 * c), 0.62); c = max(c - 0.012, 0.0) * 1.012;
       c += mix(vec3(-0.006, 0.003, 0.012), vec3(0.03, 0.008, -0.03) * uWarm, smoothstep(0.12, 0.7, l));
       c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.93);
       c = mix(c, vec3(l), 0.6 * uHurt);
-      c *= 1.0 - smoothstep(0.08, 0.62, r) * 0.55; c = mix(c, vec3(0.35, 0.0, 0.0), uHurt * smoothstep(0.08, 0.5, r) * 0.7);
+      c *= 1.0 - smoothstep(0.08, 0.62, r) * 0.55 * (1.0 - uScope); c = mix(c, vec3(0.35, 0.0, 0.0), uHurt * smoothstep(0.08, 0.5, r) * 0.7);
       c += (fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61.7, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.02;
       gl_FragColor = vec4(c, 1.0);
     }`,
@@ -449,7 +459,7 @@ function onKill(m) {
   if (m.victim === G.myId) {
     G.alive = false; G.diedAt = performance.now(); G.killer = killer && m.killer !== G.myId ? killer : null;
     G.killerWeapon = m.w;
-    weapons.adsWant = false; hud.scope(false);
+    weapons.adsWant = false; hud.scope(null);
     document.exitPointerLock?.();
     $('vignette').style.opacity = 0;
     showLoadout(false);
@@ -619,11 +629,23 @@ function shoot() {
   send({ t: 'fire', w: weapons.current, o: [o.x, o.y, o.z].map(v => +v.toFixed(2)), d: [fwd.x, fwd.y, fwd.z].map(v => +v.toFixed(3)),
     e: hits.size ? +firstEnd.toFixed(1) : undefined, hits: [...hits.values()] });
   // recoil
-  const rec = wd.recoil * (player.crouch ? 0.7 : 1) * (1 - weapons.ads * 0.35);
+  const rec = wd.recoil * (player.crouch ? 0.7 : 1) * (1 - weapons.ads * (scoped ? 0.62 : 0.35));
   player.recoilPitch += rec * 0.6;
   player.pitch = Math.min(1.5, player.pitch + rec * 0.45);
   player.yaw += (Math.random() - 0.5) * rec * 0.5;
   G.spawnedAt = 0;
+}
+
+// What the eye does while aiming: the scope slides over it, trails the mouse, jolts with a shot and dips as the bolt is worked
+const lens = { x: 0, y: 0, t: 0, range: '' };
+function aimView(dt) {
+  const w = weapons, k = w.def.scope ? THREE.MathUtils.smoothstep(w.ads, 0.7, 0.9) : 0, damp = THREE.MathUtils.damp, bolt = w.boltBack || 0;
+  lens.x = damp(lens.x, THREE.MathUtils.clamp(-G.mouseDX * 0.0009, -0.05, 0.05) + Math.sin(w.bobT) * 0.012 * Math.min(1, Math.hypot(player.vel.x, player.vel.z) / 4), 9, dt);
+  lens.y = damp(lens.y, THREE.MathUtils.clamp(G.mouseDY * 0.0009, -0.05, 0.05) + w.spring.z * 0.03 - bolt * 0.03, 12, dt);
+  if (k > 0.5 && (lens.t -= dt) <= 0) { lens.t = 0.15; const h = worldRay(camera.position, camera.getWorldDirection(_look), 400); lens.range = h ? `${Math.round(h.distance)} M` : '---'; }
+  hud.scope(k > 0.01 ? { k, x: lens.x, y: lens.y, roll: bolt * 0.035, size: 1 + (1 - k) * 0.35 + w.spring.z * 0.05, range: lens.range, zoom: w.def.zoom } : null);
+  G.world.fog.density = G.world.fogDensity * (1 - 0.45 * k); // the scope cuts through haze
+  if (!G.grade) return; const u = G.grade.uniforms; u.uAds.value = w.ads; u.uScope.value = k; u.uAspect.value = camera.aspect; u.uLens.value.set(0.5 + lens.x / camera.aspect, 0.5 + lens.y, 0.43 * (1 + (1 - k) * 0.35 + w.spring.z * 0.05));
 }
 
 // ---------------------------------------------------------------- minimap
@@ -724,14 +746,13 @@ function loop() {
     if (player.jumped) { player.jumped = false; }
     if (player.landed > 0.5 && !G._landPlayed) { sfx.playJumpLand(groundAt(player.feet)); G._landPlayed = true; } else if (player.landed < 0.1) G._landPlayed = false;
     if (weapons.tryFire(dt, G.triggerDown && G.locked, true)) shoot();
-    const scoped = weapons.def.scope && weapons.ads > 0.85;
-    weapons.update(dt, player, G.mouseDX, G.mouseDY, scoped);
+    weapons.update(dt, player, G.mouseDX, G.mouseDY, weapons.def.scope && weapons.ads > 0.78);
     // the gun in hand darkens in the shade like everything else
     if ((G.litT = (G.litT || 0) - dt) <= 0) { G.litT = 0.12; G.lit = worldRay(camera.position, G.world.sunDir, 160) ? 0.06 : 1; }
     weapons.setLight(G.world.sunDir, G.world.sunColor, G.world.sunI, camera, G.lit, dt);
     const roof = G.map.buildings.some(b => Math.abs(camera.position.x - b.x) < b.w / 2 && Math.abs(camera.position.z - b.z) < b.d / 2 && camera.position.y < b.h);
     weapons.scene.environmentIntensity = THREE.MathUtils.damp(weapons.scene.environmentIntensity, G.world.envIntensity * (roof ? 0.5 : 1), 6, dt);
-    hud.scope(scoped);
+    aimView(dt);
     // fov
     const targetFov = settings.fov / THREE.MathUtils.lerp(1, weapons.def.zoom, weapons.ads) + (player.sprinting ? 4 : 0) + (player.slideT > 0 ? 6 : 0);
     camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 16, dt);
@@ -749,7 +770,7 @@ function loop() {
     if (k && k.alive && G.phase === 'playing') camera.lookAt(k.pos.x, k.pos.y + 1.4, k.pos.z);
     else if (G.phase !== 'playing') { G.menuT += dt * 0.05; camera.position.set(Math.cos(G.menuT) * 50, 20, Math.sin(G.menuT) * 38); camera.lookAt(0, 2, 0); }
     camera.fov = THREE.MathUtils.damp(camera.fov, settings.fov, 8, dt); camera.updateProjectionMatrix();
-    hud.scope(false);
+    hud.scope(null);
     // respawn timer UI
     const left = Math.max(0, RESPAWN_TIME - (now - G.diedAt) / 1000);
     $('respawnTimer').textContent = left > 0 ? `Respawn in ${left.toFixed(1)}s` : 'Ready!';
@@ -801,6 +822,7 @@ const _sun = new THREE.Vector3(), _look = new THREE.Vector3();
 function render() {
   weapons.camera.aspect = camera.aspect;
   if (G.vmPass) G.vmPass.enabled = G.state === 'game' && G.alive;
+  if (G.grade && !(G.state === 'game' && G.alive)) G.grade.uniforms.uAds.value = G.grade.uniforms.uScope.value = 0;
   if (composer && G.world) { // where the sun is on screen, and how squarely we face it
     const at = _sun.copy(G.world.sunDir).multiplyScalar(500).add(camera.position), facing = camera.getWorldDirection(_look).dot(G.world.sunDir), u = G.shafts.uniforms;
     at.project(camera); u.uSun.value.set(at.x * 0.5 + 0.5, at.y * 0.5 + 0.5); u.uAspect.value = camera.aspect; u.uTint.value.set(G.world.sunColor);
@@ -819,4 +841,4 @@ function render() {
 }
 
 // expose for debugging / automated tests
-window.__bia = { RemotePlayer, render, strike, worldRay, effects: () => effects, G, player, weapons, camera, renderer, scene, loadMap, THREE };
+window.__bia = { RemotePlayer, render, strike, worldRay, effects: () => effects, G, player, weapons, aimView, camera, renderer, scene, loadMap, THREE };
