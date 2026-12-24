@@ -5,17 +5,18 @@ import { Hands } from './soldier.js';
 import { playGun, playClick } from './audio.js';
 import { spriteSheet } from './effects.js';
 
-const _q = new THREE.Quaternion();
+const _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 
 // per-gun viewmodel layout (three.js coords); muzzle, sights and hand positions come from GUN_POINTS
 // mag: where the magazine sits, which is also where the support hand goes to change it
+// eye: distance from the eye to the glass when aiming, for guns with a holographic sight; adsZ places the others. fov: lens for the gun while aiming
 const HOLD = {
-  pistol: { adsZ: -0.47, hip: [0.09, -0.115, -0.34], mag: [0, -0.05, 0.012], flash: 0.13 },
-  rifle: { adsZ: -0.2, hip: [0.125, -0.165, -0.27], mag: [0, -0.08, -0.12], flash: 0.17 },
-  smg: { adsZ: -0.13, hip: [0.12, -0.155, -0.24], mag: [0, -0.2, -0.24], flash: 0.05 },
-  shotgun: { adsZ: -0.22, hip: [0.125, -0.15, -0.28], mag: [0.01, -0.02, -0.14], flash: 0.24 },
-  sniper: { adsZ: -0.26, hip: [0.125, -0.165, -0.27], mag: [0, -0.03, -0.15], flash: 0.26 },
-  lmg: { adsZ: -0.22, hip: [0.135, -0.18, -0.27], mag: [0, -0.1, -0.13], flash: 0.2 },
+  pistol: { adsZ: -0.36, fov: 46, hip: [0.09, -0.115, -0.34], mag: [0, -0.05, 0.012], flash: 0.13 },
+  rifle: { eye: 0.18, fov: 50, hip: [0.125, -0.165, -0.27], mag: [0, -0.08, -0.12], flash: 0.17 },
+  smg: { eye: 0.185, fov: 50, hip: [0.12, -0.155, -0.24], mag: [0, -0.2, -0.24], flash: 0.05 },
+  shotgun: { adsZ: -0.2, fov: 48, hip: [0.125, -0.15, -0.28], mag: [0.01, -0.02, -0.14], flash: 0.24 },
+  sniper: { adsZ: -0.19, fov: 50, hip: [0.125, -0.165, -0.27], mag: [0, -0.03, -0.15], flash: 0.26 },
+  lmg: { eye: 0.18, fov: 50, hip: [0.135, -0.18, -0.27], mag: [0, -0.1, -0.13], flash: 0.2 },
 };
 
 // glove cuffs: they cover the wrist, however far it bends between the sleeve and the hand
@@ -48,7 +49,7 @@ export class WeaponSystem {
     this.team = 'red';
     this.ads = 0; this.adsWant = false;
     this.fireCd = 0; this.reloadT = 0; this.switchT = 0;
-    this.kick = 0; this.kickRot = 0; this.kickYaw = 0; this.cycleT = 0; this.slide = 0;
+    this.kick = 0; this.kickRot = 0; this.spring = { z: 0, vz: 0, r: 0, vr: 0 }; this.kickYaw = 0; this.cycleT = 0; this.slide = 0;
     this.swayX = 0; this.swayY = 0; this.bobT = 0;
     this.triggerHeld = false; this.triggerUsed = false;
     this.flash = this.makeFlash();
@@ -97,14 +98,30 @@ export class WeaponSystem {
       if (this.guns[id]) { this.holder.remove(this.guns[id]); }
       const g = new THREE.Group();
       const model = makeGun(id);
-      model.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+      model.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; if (o.name === 'Reticle' || o.material.name === 'Reticle') this.fitReticle(id, o, g); } });
       g.add(model); g.userData.parts = Object.fromEntries(['Mag', 'Slide', 'Pump', 'Bolt'].map(n => { const o = model.getObjectByName(n); if (o) o.userData.rest = o.position.clone(); return [n, o]; }));
+      if (id === 'shotgun') { // a ghost ring at the back and a fibre-optic bead at the front
+        const y = GUN_POINTS.shotgun.sightY, steel = new THREE.MeshStandardMaterial({ color: 0x0c0d0f, roughness: 0.7, metalness: 0.4 }), part = (geo, m, py, z) => { const o = new THREE.Mesh(geo, m); o.position.set(0, py, z); g.add(o); };
+        part(new THREE.TorusGeometry(0.0088, 0.0017, 10, 32), steel, y, -0.115); part(new THREE.BoxGeometry(0.012, 0.004, 0.012), steel, y - 0.0105, -0.115);
+        part(new THREE.SphereGeometry(0.0034, 14, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.12, 1.9, 0.25) }), y, -0.716); part(new THREE.BoxGeometry(0.003, 0.012, 0.01), steel, y - 0.009, -0.718);
+      }
       g.visible = false;
       this.holder.add(g);
       this.guns[id] = g;
       this.mags[id] = WEAPONS[id].mag;
     }
     this.equip(primary, true);
+  }
+
+  // The sight picture floats far beyond the glass, as in a real holographic sight: it stays on the point of aim while the housing kicks around it
+  fitReticle(id, o, g) {
+    o.geometry.computeBoundingBox(); o.updateWorldMatrix(true, false); const box = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld), c = box.getCenter(V()), size = box.getSize(V());
+    o.material = o.material.clone(); o.material.map = o.material.map.clone(); o.material.map.needsUpdate = true;
+    g.userData.reticle = { map: o.material.map, c, w: size.x, h: size.y };
+  }
+  aimReticle(g) {
+    const R = g.userData.reticle; if (!R) return; g.updateMatrix(); const inv = _m.copy(g.matrix).invert(), eye = V().applyMatrix4(inv), d = V(0, 0, -1).transformDirection(inv), k = smoothstep(this.ads, 0.3, 0.8);
+    const at = eye.addScaledVector(d, (R.c.z - eye.z) / d.z); R.map.offset.set(-(at.x - R.c.x) / R.w * k, (at.y - R.c.y) / R.h * k);
   }
 
   equip(id, instant = false) {
@@ -149,7 +166,7 @@ export class WeaponSystem {
     this.triggerUsed = true;
     this.fireCd = this.def.rate;
     this.mags[this.current]--;
-    this.kick = 1; this.kickRot = 1; this.kickYaw = Math.random() - 0.5; this.slide = 1;
+    this.kick = 1; const sp = this.spring; sp.vz = Math.min(sp.vz + 38, 46); sp.vr = Math.min(sp.vr + 30, 38); this.kickYaw = Math.random() - 0.5; this.slide = 1;
     this.flash.visible = true; this.flashTimer = 0.035; this.flash.rotation.z = Math.random() * 6.28;
     this.flashMap.offset.set(Math.random() < 0.5 ? 0 : 0.25, 0); this.flash.scale.setScalar(VM[this.current].flash * (0.8 + Math.random() * 0.5));
     if (this.current !== 'smg') { this.flashLight.intensity = 1.6; this.flashLight.position.set(0.12, -0.05, -0.7); }
@@ -165,6 +182,7 @@ export class WeaponSystem {
     const p = new THREE.Vector3(...vm.muzzle);
     this.guns[this.current].updateMatrixWorld(true);
     p.applyMatrix4(this.guns[this.current].matrixWorld); // in vm camera space (vm camera at origin)
+    const k = Math.tan(mainCam.fov * Math.PI / 360) / Math.tan(this.camera.fov * Math.PI / 360); p.x *= k; p.y *= k; // the gun is drawn with a lens of its own
     return p.applyMatrix4(mainCam.matrixWorld);
   }
 
@@ -176,7 +194,8 @@ export class WeaponSystem {
 
   update(dt, player, mouseDX, mouseDY, scoped) {
     const wd = this.def, id = this.current, vm = VM[id];
-    this.ads = damp(this.ads, this.adsWant && this.reloadT <= 0 && !player.sprinting && !(id === 'sniper' && this.cycleT > 0 && this.cycleT < 0.75) ? 1 : 0, 14, dt);
+    this.ads = damp(this.ads, this.adsWant && this.reloadT <= 0 && !player.sprinting ? 1 : 0, id === 'sniper' ? 11 : 13, dt);
+    const fov = lerp(70, vm.fov, smoothstep(this.ads, 0, 1)); if (Math.abs(fov - this.camera.fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     if (this.reloadT > 0) {
       this.reloadT -= dt; const t = 1 - this.reloadT / wd.reload;
       while (this.events.length && t >= this.events[0][0]) this.events.shift()[1]();
@@ -186,7 +205,9 @@ export class WeaponSystem {
     if (this.switchT > 0) this.switchT = Math.max(0, this.switchT - dt);
     if (this.flashTimer > 0) { this.flashTimer -= dt; if (this.flashTimer <= 0) this.flash.visible = false; }
     this.flashLight.intensity = Math.max(0, this.flashLight.intensity - dt * 120);
-    this.kick = damp(this.kick, 0, 16, dt); this.kickRot = damp(this.kickRot, 0, 9, dt); this.slide = damp(this.slide, 0, 26, dt);
+    this.kick = damp(this.kick, 0, 16, dt); this.slide = damp(this.slide, 0, 26, dt);
+    // recoil runs on two springs, so the gun is pushed back and settles instead of jumping
+    const sp = this.spring; for (let n = Math.ceil(dt * 240), h = dt / n; n > 0; n--) { sp.vz -= (sp.z * 420 + sp.vz * 30) * h; sp.z += sp.vz * h; sp.vr -= (sp.r * 260 + sp.vr * 22) * h; sp.r += sp.vr * h; } this.kickRot = sp.r;
     // sway & bob
     this.swayX = damp(this.swayX, clamp(-mouseDX * 0.0007, -0.05, 0.05), 8, dt);
     this.swayY = damp(this.swayY, clamp(mouseDY * 0.0007, -0.05, 0.05), 8, dt);
@@ -197,11 +218,11 @@ export class WeaponSystem {
 
     const g = this.guns[id];
     if (!g) return;
-    const pos = V(...vm.hip).lerp(V(0, -vm.sightY, vm.adsZ), this.ads);
+    const pos = V(...vm.hip).lerp(V(0, -(g.userData.reticle?.c.y ?? vm.sightY), g.userData.reticle ? -vm.eye - g.userData.reticle.c.z : vm.adsZ), this.ads);
     pos.x += Math.sin(this.bobT) * 0.011 * bobAmt + this.swayX + Math.sin(this.idle * 0.9) * 0.0012 * calm;
     pos.y += -Math.abs(Math.cos(this.bobT)) * 0.012 * bobAmt + this.swayY + Math.sin(this.idle * 1.7) * 0.0016 * calm + this.fall;
-    pos.z += this.kick * 0.055 * (wd.recoil * 20) * (1 - this.ads * 0.35);
-    let rx = this.kickRot * wd.recoil * 2.6 * (1 - this.ads * 0.45), ry = this.kickRot * this.kickYaw * wd.recoil * 2.2, rz = this.kickRot * this.kickYaw * wd.recoil * 4 + Math.sin(this.bobT) * 0.012 * bobAmt;
+    pos.z += sp.z * lerp(1.1 * wd.recoil, Math.min(0.62 * wd.recoil, 0.022), this.ads);
+    let rx = this.kickRot * wd.recoil * 2.6 * (1 - this.ads * 0.8), ry = this.kickRot * this.kickYaw * wd.recoil * 2.2 * (1 - this.ads * 0.6), rz = this.kickRot * this.kickYaw * wd.recoil * 4 + Math.sin(this.bobT) * 0.012 * bobAmt;
     this.run = damp(this.run || 0, player.sprinting && this.reloadT <= 0 ? 1 : 0, 10, dt); // sprint: muzzle across the body
     pos.x -= 0.05 * this.run; pos.y -= 0.045 * this.run; ry += 0.75 * this.run; rx -= 0.22 * this.run; rz += 0.22 * this.run;
 
@@ -241,7 +262,8 @@ export class WeaponSystem {
     g.position.copy(pos);
     g.rotation.set(rx, ry + this.swayX * 2, rz + this.swayX * 3);
     g.visible = this.arms.visible = this.cuffs.L.visible = this.cuffs.R.visible = !scoped;
-    if (!scoped) this.poseArms(g, id, leftAt, rightAt);
+    this.boltBack = back;
+    if (!scoped) { this.aimReticle(g); this.poseArms(g, id, leftAt, rightAt); }
   }
 
   // breech position and throw direction in the world, for the empty case

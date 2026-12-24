@@ -318,7 +318,7 @@ export function buildWorld(map, renderer, quality) {
 
   collider.updateMatrixWorld(true);
   return {
-    group, collider, fog, envMap, envIntensity: T.env, exposure: T.exposure, shafts: T.shafts, sunDir, sunColor: T.sunColor, sunI: T.sunI,
+    group, collider, fog, fogDensity: T.fogDensity, envMap, envIntensity: T.env, exposure: T.exposure, shafts: T.shafts, sunDir, sunColor: T.sunColor, sunI: T.sunI,
     update(t, dt, cam) { for (const u of updaters) u(t, dt, cam); },
     dispose() { group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); plan.dispose(); envMap.dispose(); },
   };

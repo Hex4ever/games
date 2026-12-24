@@ -20,7 +20,7 @@ export const GUN_POINTS = {
   pistol: { muzzle: [0, 0.047, -0.176], sightY: 0.069, grip: [0, -0.04, 0.016], left: [0, -0.042, 0.016], eject: [0.012, 0.05, -0.03] },
   rifle: { muzzle: [0, 0.052, -0.555], sightY: 0.14, grip: [0, -0.03, 0.012], left: [0, 0.028, -0.3], leftMin: -0.2, butt: 0.27, eject: [0.024, 0.05, -0.06] },
   smg: { muzzle: [0, 0.009, -0.718], sightY: 0.13, grip: [0, -0.02, -0.012], left: [0, -0.06, -0.4], leftMin: -0.4, butt: 0.28, vertical: true, eject: [0.03, 0.03, -0.22] },
-  shotgun: { muzzle: [0, 0.052, -0.74], sightY: 0.09, grip: [0, -0.036, 0.012], left: [0, 0.012, -0.42], leftMin: -0.34, butt: 0.28, eject: [0.024, 0.04, -0.12] },
+  shotgun: { muzzle: [0, 0.052, -0.74], sightY: 0.0915, grip: [0, -0.036, 0.012], left: [0, 0.012, -0.42], leftMin: -0.34, butt: 0.28, eject: [0.024, 0.04, -0.12] },
   sniper: { muzzle: [0, 0.058, -0.965], sightY: 0.128, grip: [0, -0.022, 0.022], left: [0, 0.015, -0.36], leftMin: -0.24, butt: 0.27, eject: [0.02, 0.055, -0.12] },
   lmg: { muzzle: [0, 0.084, -0.765], sightY: 0.1852, grip: [0, 0.006, -0.004], left: [0, 0.052, -0.29], leftMin: -0.21, butt: 0.27, eject: [0.02, 0.075, -0.08] },
 };
@@ -118,16 +118,18 @@ let glassMat, reticleMat;
 function dressGun(root) {
   if (!glassMat) {
     glassMat = new THREE.MeshStandardMaterial({ color: 0x9fc4cc, roughness: 0.04, metalness: 0.2, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
-    const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
-    x.strokeStyle = x.fillStyle = '#fff'; x.lineWidth = 4; x.beginPath(); x.arc(128, 128, 62, 0, 7); x.stroke();
-    for (let i = 0; i < 4; i++) { x.save(); x.translate(128, 128); x.rotate(i * Math.PI / 2); x.fillRect(-2, 52, 4, 20); x.restore(); }
+    const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d');
+    x.strokeStyle = x.fillStyle = '#fff'; x.scale(2, 2); x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 7; x.lineWidth = 3.6; x.beginPath(); x.arc(128, 128, 52, 0, 7); x.stroke();
+    for (let i = 0; i < 4; i++) { x.save(); x.translate(128, 128); x.rotate(i * Math.PI / 2); x.fillRect(-2, 43, 4, 19); x.restore(); }
     x.beginPath(); x.arc(128, 128, 5, 0, 7); x.fill();
-    reticleMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: new THREE.Color(6, 0.5, 0.25), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+    reticleMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: new THREE.Color(1.5, 0.004, 0.002), transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
   }
   root.traverse(o => {
     if (!o.isMesh) return; const m = o.material;
     if (m.name === 'Glass') { o.material = glassMat; o.renderOrder = 1; } else if (m.name === 'Reticle') { o.material = reticleMat; o.renderOrder = 2; }
     if (/^M4/.test(m.name)) { m.roughness = 1.2; m.color.setScalar(0.62); } // the scan is glossier than parkerised steel
+    if (m.name === 'Holosight') { m.color.setRGB(0.1, 0.125, 0.16); m.roughness = 1; m.metalness = 0.5; } // it fills the view while aiming, so no glare
+    if (m.name === 'ShellRed') { m.color.multiplyScalar(0.4); m.roughness = 0.6; }
     if (m.name === 'LaserLens') { m.emissive.set(0xff2010); m.emissiveIntensity = 2; }
     if (m.map) m.map.anisotropy = 8;
   });
