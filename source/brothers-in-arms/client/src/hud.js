@@ -4,7 +4,8 @@ const $ = (id) => document.getElementById(id);
 // The tube is drawn 1.5 times the screen so that it can move; the reticle never moves, because that is where the bullet goes
 function drawScope(tube, lines) {
   const W = innerWidth, H = innerHeight, D = Math.min(2, devicePixelRatio || 1), R = 0.43 * H, TAU = Math.PI * 2;
-  tube.width = W * 1.5 * D; tube.height = H * 1.5 * D; let x = tube.getContext('2d'); x.scale(D, D); x.translate(W * 0.75, H * 0.75);
+  tube.width = W * 1.5; tube.height = H * 1.5; let x = tube.getContext('2d'); // soft shapes, so one pixel per point is plenty
+  x.translate(W * 0.75, H * 0.75);
   const ring = (a, b, fill) => { x.fillStyle = fill; x.beginPath(); x.arc(0, 0, b, 0, TAU); x.arc(0, 0, a, 0, TAU, true); x.fill(); };
   const radial = (a, b, stops) => { const g = x.createRadialGradient(0, 0, a, 0, 0, b); stops.forEach(([o, c]) => g.addColorStop(o, c)); return g; };
   ring(R, W * 2, radial(R, R * 1.9, [[0, 'rgba(3,4,6,.94)'], [0.2, 'rgba(3,4,6,.88)'], [1, 'rgba(3,4,6,.8)']]));
@@ -68,8 +69,8 @@ export const hud = {
   },
   // v: how far the eye is behind the scope (k), where the tube sits, and the read-out; null puts it away
   scope(v) {
+    if (this._scopeFor !== innerWidth + 'x' + innerHeight) { this._scopeFor = innerWidth + 'x' + innerHeight; drawScope($('scopeTube'), $('scopeLines')); } // ready before the first aim
     const el = $('scope'); el.classList.toggle('hidden', !v); $('hud').classList.toggle('scoped', !!v && v.k > 0.5); if (!v) return;
-    if (this._scopeFor !== innerWidth + 'x' + innerHeight) { this._scopeFor = innerWidth + 'x' + innerHeight; drawScope($('scopeTube'), $('scopeLines')); }
     el.style.opacity = v.k; $('scopeTube').style.transform = `translate(${v.x * innerHeight}px, ${-v.y * innerHeight}px) rotate(${v.roll}rad) scale(${v.size})`;
     if (this._range !== v.range) { this._range = v.range; $('scopeRange').textContent = v.range; $('scopeZoom').textContent = v.zoom.toFixed(1) + '×'; }
   },
